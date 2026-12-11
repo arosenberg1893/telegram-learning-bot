@@ -72,10 +72,30 @@ for cmd in java git; do
 done
 
 # Проверка версии Java (Spring Boot 4 / Java 21)
-JAVA_MAJOR=$(java -version 2>&1 | awk -F '"' '/version/ {print $2}' | awk -F '.' '{print $1}')
+get_java_major() {
+    "$1" -version 2>&1 | awk -F '"' '/version/ {print $2}' | awk -F '.' '{print $1}'
+}
+
+JAVA_BIN="$(command -v java)"
+JAVA_MAJOR=$(get_java_major "$JAVA_BIN")
 if [ -n "$JAVA_MAJOR" ] && [ "$JAVA_MAJOR" -lt 21 ]; then
-    echo "⚠️  Внимание: Обнаружена Java $JAVA_MAJOR. Для проекта требуется Java 21 или выше."
-    echo "   Рекомендуется установить OpenJDK 21 или Eclipse Temurin 21."
+    FOUND_JDK21=""
+    for jvm_dir in /usr/lib/jvm/java-21* /usr/lib/jvm/temurin-21* /usr/lib/jvm/*21* /usr/lib/jvm/java-22* /usr/lib/jvm/java-23*; do
+        if [ -x "$jvm_dir/bin/java" ] && [ -x "$jvm_dir/bin/javac" ]; then
+            FOUND_JDK21="$jvm_dir"
+            break
+        fi
+    done
+    if [ -n "$FOUND_JDK21" ]; then
+        export JAVA_HOME="$FOUND_JDK21"
+        export PATH="$JAVA_HOME/bin:$PATH"
+        echo "✅ Автоматически выбрана Java 21+: $JAVA_HOME"
+    else
+        echo "❌ Обнаружена Java $JAVA_MAJOR, но проекту требуется JDK 21 или выше."
+        echo "   Установите на Fedora: sudo dnf install -y java-21-openjdk-devel"
+        echo "   Или на Ubuntu/Debian: sudo apt-get install -y openjdk-21-jdk"
+        exit 1
+    fi
 fi
 
 # Определение команды Maven (предпочитаем ./mvnw, затем системный mvn)
