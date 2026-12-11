@@ -18,6 +18,8 @@ export default function App() {
   const [backendOnline, setBackendOnline] = useState(true);
   const [bootstrapRequired, setBootstrapRequired] = useState(false);
   const [testingMode, setTestingMode] = useState(false);
+  const [googleClientId, setGoogleClientId] = useState<string | null>(null);
+  const [telegramBotUsername, setTelegramBotUsername] = useState<string | null>(null);
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [checkingAuth, setCheckingAuth] = useState(true);
 
@@ -48,6 +50,8 @@ export default function App() {
         setBackendOnline(true);
         setBootstrapRequired(status.bootstrapRequired);
         setTestingMode(Boolean(status.testingMode));
+        setGoogleClientId(status.googleClientId || null);
+        setTelegramBotUsername(status.telegramBotUsername || null);
         setMaintenanceMode(status.maintenanceMode);
       })
       .catch(() => {
@@ -176,6 +180,8 @@ export default function App() {
           backendOnline={backendOnline}
           testingMode={testingMode}
           maintenanceMode={maintenanceMode}
+          googleClientId={googleClientId}
+          telegramBotUsername={telegramBotUsername}
           onAuthenticated={handleAuthenticated}
           onEnterPreview={handleEnterPreview}
           onNotify={notify}

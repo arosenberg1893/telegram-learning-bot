@@ -290,7 +290,7 @@ export function CoursesTab({ previewMode, onNotify, onProgressChanged }: Courses
                   const answered = blockAnswers[q.id];
                   return (
                     <div key={q.id} className="svc-card space-y-2.5">
-                      <div className="text-sm font-semibold text-[#e8ecf3]">{q.text}</div>
+                      <div className="text-sm font-semibold text-[#e8ecf3] whitespace-pre-wrap leading-relaxed">{q.text}</div>
                       <div className="space-y-1.5">
                         {q.options.map((opt) => {
                           const isChosen = answered?.selected === opt.id;
@@ -309,7 +309,7 @@ export function CoursesTab({ previewMode, onNotify, onProgressChanged }: Courses
                               className={cls}
                               onClick={() => answerInlineQuestion(q.id, opt.id)}
                             >
-                              {opt.text}
+                              <span className="whitespace-pre-wrap">{opt.text}</span>
                             </button>
                           );
                         })}
@@ -323,7 +323,7 @@ export function CoursesTab({ previewMode, onNotify, onProgressChanged }: Courses
                           }`}
                         >
                           <b>{answered.res.correct ? 'Верно!' : 'Неверно.'}</b>{' '}
-                          {answered.res.explanation && <span>{answered.res.explanation}</span>}
+                          {answered.res.explanation && <span className="whitespace-pre-wrap">{answered.res.explanation}</span>}
                         </div>
                       )}
                     </div>

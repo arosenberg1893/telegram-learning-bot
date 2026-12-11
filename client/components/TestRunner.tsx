@@ -181,7 +181,7 @@ export function TestRunner({
         />
       </div>
 
-      <h3 className="text-base font-semibold text-[#e8ecf3] mb-3 leading-relaxed">{current.text}</h3>
+      <h3 className="text-base font-semibold text-[#e8ecf3] mb-3 leading-relaxed whitespace-pre-wrap">{current.text}</h3>
 
       {current.images && current.images.filter((img) => img.hasFile && img.url).length > 0 && (
         <div className="space-y-2 mb-4">
@@ -229,7 +229,7 @@ export function TestRunner({
                 color={feedback ? (isCorrect ? 'green' : isChosen ? 'red' : 'muted') : 'cyan'}
                 size={15}
               />
-              <span>{opt.text}</span>
+              <span className="whitespace-pre-wrap">{opt.text}</span>
             </button>
           );
         })}
@@ -247,7 +247,7 @@ export function TestRunner({
             <NeonIcon name={feedback.correct ? 'check-circle' : 'x-circle'} color={feedback.correct ? 'green' : 'red'} size={16} />
             {feedback.correct ? 'Верно!' : 'Неверно'}
           </div>
-          {feedback.explanation && <p className="text-[#e8ecf3]/90">{feedback.explanation}</p>}
+          {feedback.explanation && <p className="text-[#e8ecf3]/90 whitespace-pre-wrap">{feedback.explanation}</p>}
           <div className="mt-3">
             <button type="button" className="lbt-btn primary text-xs" onClick={handleNext}>
               <NeonIcon name="chevron-right" color="cyan" size={14} />
