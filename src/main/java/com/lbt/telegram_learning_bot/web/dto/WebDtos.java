@@ -13,13 +13,18 @@ public final class WebDtos {
             String name,
             boolean admin,
             boolean bootstrapRequired,
+            boolean testingMode,
             boolean maintenanceMode,
-            List<String> platforms
+            List<String> platforms,
+            String googleClientId,
+            String telegramBotUsername
     ) {}
 
     public record CodeLoginRequest(String code) {}
     public record PasswordRequest(String password) {}
     public record StudentLoginRequest(String name) {}
+    public record GoogleLoginRequest(String credential, String email, String name) {}
+    public record TelegramLoginRequest(Long id, String first_name, String username, String auth_date, String hash) {}
 
     public record CourseSummaryDto(
             Long id,

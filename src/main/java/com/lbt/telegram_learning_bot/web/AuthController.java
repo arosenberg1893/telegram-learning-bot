@@ -33,9 +33,12 @@ public class AuthController {
         WebAuthService.WebPrincipal principal =
                 (WebAuthService.WebPrincipal) request.getAttribute(WebAuthInterceptor.ATTR_PRINCIPAL);
         boolean bootstrap = webAuthService.isBootstrapRequired();
+        boolean testingMode = webAuthService.isTestingMode();
         boolean maintenance = maintenanceModeService.isMaintenance();
+        String googleClientId = webAuthService.getGoogleClientId();
+        String botUsername = webAuthService.getTelegramBotUsername();
         if (principal == null) {
-            return new AuthStatusResponse(false, null, null, false, bootstrap, maintenance, List.of());
+            return new AuthStatusResponse(false, null, null, false, bootstrap, testingMode, maintenance, List.of(), googleClientId, botUsername);
         }
         List<String> platforms = accountLinkService.getLinkedPlatforms(principal.userId()).stream()
                 .map(Platform::name).toList();
@@ -45,9 +48,39 @@ public class AuthController {
                 principal.name(),
                 principal.admin(),
                 bootstrap,
+                testingMode,
                 maintenance,
-                platforms
+                platforms,
+                googleClientId,
+                botUsername
         );
+    }
+
+    @PostMapping("/auth/test/admin")
+    public WebAuthService.AuthSessionResult loginTestAdmin() {
+        return webAuthService.loginAsTestAdmin();
+    }
+
+    @PostMapping("/auth/test/student")
+    public WebAuthService.AuthSessionResult loginTestStudent() {
+        return webAuthService.loginAsTestStudent();
+    }
+
+    @PostMapping("/auth/login/google")
+    public WebAuthService.AuthSessionResult loginGoogle(@RequestBody GoogleLoginRequest req) {
+        return webAuthService.loginWithGoogle(
+                req != null ? req.credential() : null,
+                req != null ? req.email() : null,
+                req != null ? req.name() : null
+        );
+    }
+
+    @PostMapping("/auth/login/telegram")
+    public WebAuthService.AuthSessionResult loginTelegram(@RequestBody TelegramLoginRequest req) {
+        if (req == null || req.id() == null) {
+            throw new IllegalArgumentException("Данные Telegram отсутствуют");
+        }
+        return webAuthService.loginWithTelegramWidget(req.id(), req.first_name(), req.username(), req.auth_date(), req.hash());
     }
 
     @PostMapping("/auth/login/code")

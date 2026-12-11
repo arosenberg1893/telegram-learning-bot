@@ -17,6 +17,7 @@ type TabId = 'courses' | 'mistakes' | 'stats' | 'settings' | 'admin' | 'runner';
 export default function App() {
   const [backendOnline, setBackendOnline] = useState(true);
   const [bootstrapRequired, setBootstrapRequired] = useState(false);
+  const [testingMode, setTestingMode] = useState(false);
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [checkingAuth, setCheckingAuth] = useState(true);
 
@@ -46,6 +47,7 @@ export default function App() {
         if (cancelled) return;
         setBackendOnline(true);
         setBootstrapRequired(status.bootstrapRequired);
+        setTestingMode(Boolean(status.testingMode));
         setMaintenanceMode(status.maintenanceMode);
       })
       .catch(() => {
@@ -120,9 +122,11 @@ export default function App() {
     { id: 'stats', label: 'Статистика', icon: 'bar-chart', color: 'purple' },
     { id: 'settings', label: 'Настройки', icon: 'settings', color: 'cyan' },
     ...(session?.admin
-      ? [{ id: 'admin' as const, label: 'Админ: Курсы & БД', icon: 'crown' as const, color: 'amber' as const }]
+      ? [
+          { id: 'admin' as const, label: 'Админ: Курсы & БД', icon: 'crown' as const, color: 'amber' as const },
+          { id: 'runner' as const, label: 'Запуск / .env', icon: 'terminal' as const, color: 'green' as const },
+        ]
       : []),
-    { id: 'runner', label: 'Запуск / .env', icon: 'terminal', color: 'green' },
   ];
 
   return (
@@ -170,6 +174,7 @@ export default function App() {
         <AuthGate
           bootstrapRequired={bootstrapRequired}
           backendOnline={backendOnline}
+          testingMode={testingMode}
           maintenanceMode={maintenanceMode}
           onAuthenticated={handleAuthenticated}
           onEnterPreview={handleEnterPreview}

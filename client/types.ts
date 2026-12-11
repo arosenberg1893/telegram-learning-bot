@@ -4,8 +4,11 @@ export interface AuthStatus {
   name: string | null;
   admin: boolean;
   bootstrapRequired: boolean;
+  testingMode: boolean;
   maintenanceMode: boolean;
   platforms: string[];
+  googleClientId?: string | null;
+  telegramBotUsername?: string | null;
 }
 
 export interface AuthSession {

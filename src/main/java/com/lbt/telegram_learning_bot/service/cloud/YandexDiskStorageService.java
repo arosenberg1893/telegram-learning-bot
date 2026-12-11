@@ -48,9 +48,8 @@ public class YandexDiskStorageService implements CloudStorageService {
 
         boolean isBackup = fileName.startsWith("backup_");
         String targetFolder = isBackup ? "bd_dumps" : "temp_pdf";
-        // Создаём полный путь lbt_bot_storage/targetFolder
-        String fullFolderPath = "/" + rootFolderName + "/" + targetFolder;
-        ensureFolderPath(targetFolder); // эта уже создаёт lbt_bot_storage и внутри targetFolder
+        String fullFolderPath = getTargetFolderPath(targetFolder);
+        ensureFolderPath(targetFolder);
 
         String remotePath = fullFolderPath + "/" + fileName;
         log.info("Uploading file to Yandex.Disk: {}", remotePath);
@@ -89,7 +88,7 @@ public class YandexDiskStorageService implements CloudStorageService {
 
         ensureFolderPath("bd_dumps");
 
-        String folderPath = "/" + rootFolderName + "/bd_dumps";
+        String folderPath = getTargetFolderPath("bd_dumps");
         String encodedPath = URLEncoder.encode(folderPath, StandardCharsets.UTF_8);
         String urlString = API_BASE_URL + "/resources?path=" + encodedPath + "&limit=" + MAX_BACKUPS_TO_LIST;
         HttpURLConnection conn = (HttpURLConnection) new URL(urlString).openConnection();
@@ -129,7 +128,7 @@ public class YandexDiskStorageService implements CloudStorageService {
 
         boolean isBackup = fileName.startsWith("backup_");
         String targetFolder = isBackup ? "bd_dumps" : "temp_pdf";
-        String remotePath = "/" + rootFolderName + "/" + targetFolder + "/" + fileName;
+        String remotePath = getTargetFolderPath(targetFolder) + "/" + fileName;
 
         String encodedPath = URLEncoder.encode(remotePath, StandardCharsets.UTF_8);
         String urlString = API_BASE_URL + "/resources?path=" + encodedPath + "&permanently=true";
@@ -154,7 +153,7 @@ public class YandexDiskStorageService implements CloudStorageService {
 
         boolean isBackup = fileName.startsWith("backup_");
         String targetFolder = isBackup ? "bd_dumps" : "temp_pdf";
-        String remotePath = "/" + rootFolderName + "/" + targetFolder + "/" + fileName;
+        String remotePath = getTargetFolderPath(targetFolder) + "/" + fileName;
 
         String downloadUrl = getDownloadUrl(remotePath);
         if (downloadUrl == null) {
@@ -166,19 +165,42 @@ public class YandexDiskStorageService implements CloudStorageService {
 
     // ================== Работа с папками ==================
 
-    private void ensureFolderPath(String folderPath) throws Exception {
-        // Сначала создаём lbt_bot_storage в корне
-        createFolder(rootFolderName, null);
-        // Затем внутри lbt_bot_storage создаём folderPath (bd_dumps или temp_pdf)
-        createFolder(folderPath, rootFolderName);
+    private String normalizePath(String path) {
+        if (path == null) return "";
+        String clean = path.trim().replace('\\', '/');
+        if (clean.startsWith("Файлы/")) {
+            clean = clean.substring("Файлы/".length());
+        } else if (clean.equalsIgnoreCase("Файлы")) {
+            clean = "";
+        }
+        return clean.replaceAll("^/+", "").replaceAll("/+$", "");
     }
 
-    private void createFolder(String folderName, String parentPath) throws Exception {
-        String fullPath = (parentPath == null) ? "/" + folderName : "/" + parentPath + "/" + folderName;
+    private String getTargetFolderPath(String targetSubfolder) {
+        String norm = normalizePath(rootFolderName);
+        return norm.isEmpty() ? "/" + targetSubfolder : "/" + norm + "/" + targetSubfolder;
+    }
+
+    private void ensureFolderPath(String folderName) throws Exception {
+        String fullPath = getTargetFolderPath(folderName);
+        ensurePathExists(fullPath);
+    }
+
+    private void ensurePathExists(String fullPath) throws Exception {
+        String clean = fullPath.replaceAll("^/+", "").replaceAll("/+$", "");
+        if (clean.isEmpty()) return;
+        String[] parts = clean.split("/+");
+        StringBuilder current = new StringBuilder();
+        for (String part : parts) {
+            current.append("/").append(part);
+            createFolderExact(current.toString());
+        }
+    }
+
+    private void createFolderExact(String fullPath) throws Exception {
         String encodedPath = URLEncoder.encode(fullPath, StandardCharsets.UTF_8);
         String urlString = API_BASE_URL + "/resources?path=" + encodedPath;
 
-        // Проверяем, существует ли уже
         HttpURLConnection conn = (HttpURLConnection) new URL(urlString).openConnection();
         conn.setRequestMethod("GET");
         conn.setRequestProperty("Authorization", "OAuth " + yandexToken);
@@ -187,20 +209,14 @@ public class YandexDiskStorageService implements CloudStorageService {
             return; // папка уже есть
         }
 
-        if (responseCode != 404) {
-            log.warn("Unexpected response {} while checking folder {}", responseCode, fullPath);
-        }
-
-        // Создаём папку
         conn = (HttpURLConnection) new URL(API_BASE_URL + "/resources?path=" + encodedPath).openConnection();
         conn.setRequestMethod("PUT");
         conn.setRequestProperty("Authorization", "OAuth " + yandexToken);
         responseCode = conn.getResponseCode();
         if (responseCode == 201 || responseCode == 409) {
-            log.info("Created folder {} (code {})", fullPath, responseCode);
+            log.info("Ensured folder {} on Yandex.Disk (code {})", fullPath, responseCode);
         } else {
             log.warn("Failed to create folder {}, response code: {}", fullPath, responseCode);
-            throw new RuntimeException("Failed to create folder: " + fullPath);
         }
     }
 
@@ -336,7 +352,7 @@ public class YandexDiskStorageService implements CloudStorageService {
         }
 
         ensureFolderPath("bd_dumps");
-        String folderPath = "/" + rootFolderName + "/" + "bd_dumps";
+        String folderPath = getTargetFolderPath("bd_dumps");
         String encodedPath = URLEncoder.encode(folderPath, StandardCharsets.UTF_8);
         String urlString = API_BASE_URL + "/resources?path=" + encodedPath + "&limit=" + MAX_BACKUPS_TO_LIST;
         HttpURLConnection conn = (HttpURLConnection) new URL(urlString).openConnection();

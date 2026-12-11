@@ -240,4 +240,66 @@ class WebAuthAndControllerTest {
                 .andExpect(jsonPath("$.admin").value(true))
                 .andExpect(jsonPath("$.token").isString());
     }
+
+    @Test
+    @DisplayName("testing mode allows 1-click admin and student login only when enabled")
+    void testingModeEndpoints() throws Exception {
+        AuthController controller = new AuthController(authService, accountLinkService, maintenanceModeService);
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new WebExceptionHandler())
+                .build();
+
+        // Testing mode = false by default
+        ReflectionTestUtils.setField(authService, "testingMode", false);
+        mvc.perform(post("/api/auth/test/admin"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/auth/test/student"))
+                .andExpect(status().isForbidden());
+
+        // Enable testing mode
+        ReflectionTestUtils.setField(authService, "testingMode", true);
+        when(adminUserRepository.existsByUserId(100L)).thenReturn(true);
+        when(userSettingsService.getSettings(any())).thenReturn(new UserSettings());
+        when(accountLinkService.getLinkedPlatforms(any())).thenReturn(List.of());
+
+        mvc.perform(post("/api/auth/test/admin"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.admin").value(true))
+                .andExpect(jsonPath("$.token").isString());
+
+        mvc.perform(post("/api/auth/test/student"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.admin").value(false))
+                .andExpect(jsonPath("$.token").isString());
+    }
+
+    @Test
+    @DisplayName("loginWithGoogle automatically grants admin role if email matches ADMIN_GOOGLE_EMAIL")
+    void googleLoginGrantsAdminByEmail() throws Exception {
+        ReflectionTestUtils.setField(authService, "adminGoogleEmail", "admin@gmail.com");
+        when(userSettingsService.getSettings(any())).thenReturn(new UserSettings());
+        when(accountLinkService.getLinkedPlatforms(any())).thenReturn(List.of());
+
+        AuthController controller = new AuthController(authService, accountLinkService, maintenanceModeService);
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new WebExceptionHandler())
+                .build();
+
+        // Regular student google login
+        mvc.perform(post("/api/auth/login/google")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"student@gmail.com\",\"name\":\"Иван\",\"credential\":\"\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.admin").value(false))
+                .andExpect(jsonPath("$.name").value("Иван"));
+
+        // Admin google login
+        when(adminUserRepository.existsByUserId(any())).thenReturn(true);
+        mvc.perform(post("/api/auth/login/google")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"admin@gmail.com\",\"name\":\"Супер Админ\",\"credential\":\"\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.admin").value(true))
+                .andExpect(jsonPath("$.name").value("Супер Админ"));
+    }
 }

@@ -93,10 +93,10 @@ public class GoogleDriveStorageService implements CloudStorageService {
                     .setApplicationName(APPLICATION_NAME)
                     .build();
 
-            // Создаём или получаем корневую папку lbt_bot_storage
-            rootFolderId = getOrCreateFolder(rootFolderName, "root");
+            // Создаём или получаем корневую папку (поддерживает пути вида "Приложения/LBT" или "Мой диск/Приложения/LBT")
+            rootFolderId = resolveOrCreatePath(rootFolderName);
 
-            log.info("Google Drive service initialized successfully. Root folder ID: {}", rootFolderId);
+            log.info("Google Drive service initialized successfully. Target folder ID: {}", rootFolderId);
         } catch (Exception e) {
             log.error("Failed to initialize Google Drive service: {}. Service will be disabled.", e.getMessage(), e);
             this.driveService = null;
@@ -237,6 +237,27 @@ public class GoogleDriveStorageService implements CloudStorageService {
     }
 
     // ================== Вспомогательные методы ==================
+
+    private String resolveOrCreatePath(String path) throws IOException {
+        if (path == null || path.isBlank()) {
+            return "root";
+        }
+        String clean = path.trim().replace('\\', '/');
+        if (clean.startsWith("Мой диск/")) {
+            clean = clean.substring("Мой диск/".length());
+        } else if (clean.equalsIgnoreCase("Мой диск")) {
+            return "root";
+        }
+        clean = clean.replaceAll("^/+", "").replaceAll("/+$", "");
+        if (clean.isEmpty()) return "root";
+
+        String[] parts = clean.split("/+");
+        String currentParentId = "root";
+        for (String part : parts) {
+            currentParentId = getOrCreateFolder(part, currentParentId);
+        }
+        return currentParentId;
+    }
 
     /**
      * Получает ID папки по имени внутри родительской папки.

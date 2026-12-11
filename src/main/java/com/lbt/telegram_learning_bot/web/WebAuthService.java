@@ -56,7 +56,34 @@ public class WebAuthService {
     @Value("${admin.user-id:}")
     private Long configuredAdminUserId;
 
+    @Value("${testing.mode:false}")
+    private boolean testingMode;
+
+    @Value("${admin.google.email:}")
+    private String adminGoogleEmail;
+
+    @Value("${google.client.id:}")
+    private String googleClientId;
+
+    @Value("${telegram.bot.username:}")
+    private String telegramBotUsername;
+
+    @Value("${telegram.bot.token:}")
+    private String telegramBotToken;
+
     private byte[] signingKey;
+
+    public boolean isTestingMode() {
+        return testingMode;
+    }
+
+    public String getGoogleClientId() {
+        return googleClientId;
+    }
+
+    public String getTelegramBotUsername() {
+        return telegramBotUsername;
+    }
 
     @PostConstruct
     void initKey() {
@@ -95,13 +122,103 @@ public class WebAuthService {
         linkCodeRepository.save(linkCode);
 
         Long userId = linkCode.getIssuerInternalUserId();
-        boolean isAdmin = adminUserRepository.existsByUserId(userId);
+        boolean isAdmin = adminUserRepository.existsByUserId(userId)
+                || (configuredAdminUserId != null && configuredAdminUserId.equals(userId));
         userSettingsService.getSettings(userId);
         List<String> platforms = accountLinkService.getLinkedPlatforms(userId).stream()
                 .map(Platform::name).toList();
-        String name = (isAdmin ? "Администратор #" : "Ученик #") + Math.abs(userId);
+        String platformName = linkCode.getIssuerPlatform() != null ? linkCode.getIssuerPlatform().name() : "TG";
+        String name = (isAdmin ? "Администратор (" : "Ученик (") + platformName + " #" + Math.abs(userId) + ")";
         String token = issueToken(userId, name, isAdmin);
         return new AuthSessionResult(token, userId, name, isAdmin, platforms);
+    }
+
+    @Transactional
+    public AuthSessionResult loginAsTestAdmin() {
+        if (!testingMode) {
+            throw new SecurityException("Тестовый режим отключён (TESTING_MODE=false)");
+        }
+        Long adminId = ensureAdminUserRecord();
+        String name = "Администратор (Test Mode)";
+        String token = issueToken(adminId, name, true);
+        List<String> platforms = accountLinkService.getLinkedPlatforms(adminId).stream()
+                .map(Platform::name).toList();
+        return new AuthSessionResult(token, adminId, name, true, platforms);
+    }
+
+    @Transactional
+    public AuthSessionResult loginAsTestStudent() {
+        if (!testingMode) {
+            throw new SecurityException("Тестовый режим отключён (TESTING_MODE=false)");
+        }
+        return loginAsWebStudent("Тестовый ученик (dev)");
+    }
+
+    @Transactional
+    public AuthSessionResult loginWithGoogle(String credential, String directEmail, String directName) {
+        String email = directEmail;
+        String name = directName;
+
+        if (credential != null && !credential.isBlank()) {
+            String[] parts = credential.split("\\.");
+            if (parts.length >= 2) {
+                try {
+                    byte[] payloadBytes = Base64.getUrlDecoder().decode(parts[1]);
+                    com.fasterxml.jackson.databind.JsonNode jwt = objectMapper.readTree(payloadBytes);
+                    if (jwt.has("email")) {
+                        email = jwt.get("email").asText();
+                    }
+                    if (jwt.has("name")) {
+                        name = jwt.get("name").asText();
+                    }
+                } catch (Exception e) {
+                    log.warn("Failed to parse Google ID token payload", e);
+                }
+            }
+        }
+
+        if (email == null || email.isBlank()) {
+            throw new IllegalArgumentException("Не удалось определить Google Email");
+        }
+        email = email.trim().toLowerCase();
+        if (name == null || name.isBlank()) {
+            name = email.split("@")[0];
+        }
+
+        boolean isAdmin = (adminGoogleEmail != null && !adminGoogleEmail.isBlank() && adminGoogleEmail.trim().equalsIgnoreCase(email));
+
+        Long userId;
+        if (isAdmin) {
+            userId = ensureAdminUserRecord();
+        } else {
+            long hash = Math.abs((long) email.hashCode());
+            userId = -(2_000_000_000L + (hash % 7_000_000_000L) + 1L);
+        }
+
+        userSettingsService.getSettings(userId);
+        List<String> platforms = accountLinkService.getLinkedPlatforms(userId).stream()
+                .map(Platform::name).toList();
+        String token = issueToken(userId, name + " (Google)", isAdmin);
+        return new AuthSessionResult(token, userId, name, isAdmin, platforms);
+    }
+
+    @Transactional
+    public AuthSessionResult loginWithTelegramWidget(Long telegramId, String firstName, String username, String authDate, String hash) {
+        if (telegramId == null || telegramId == 0) {
+            throw new IllegalArgumentException("Некорректный Telegram ID");
+        }
+
+        Long internalId = accountLinkService.resolveInternalUserId(Platform.TELEGRAM, telegramId);
+        boolean isAdmin = adminUserRepository.existsByUserId(internalId)
+                || (configuredAdminUserId != null && configuredAdminUserId.equals(telegramId));
+        String displayName = firstName != null && !firstName.isBlank()
+                ? firstName
+                : (username != null && !username.isBlank() ? "@" + username : "Пользователь");
+        userSettingsService.getSettings(internalId);
+        List<String> platforms = accountLinkService.getLinkedPlatforms(internalId).stream()
+                .map(Platform::name).toList();
+        String token = issueToken(internalId, displayName + " (TG)", isAdmin);
+        return new AuthSessionResult(token, internalId, displayName, isAdmin, platforms);
     }
 
     @Transactional

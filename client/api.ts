@@ -94,6 +94,14 @@ async function downloadBlob(path: string, fallbackName: string) {
 export const api = {
   checkHealth: () => request<{ status: string; maintenance: boolean }>('/api/health'),
   getAuthStatus: () => request<AuthStatus>('/api/auth/status'),
+  loginTestAdmin: () =>
+    request<AuthSession>('/api/auth/test/admin', { method: 'POST' }),
+  loginTestStudent: () =>
+    request<AuthSession>('/api/auth/test/student', { method: 'POST' }),
+  loginGoogle: (credential?: string, email?: string, name?: string) =>
+    request<AuthSession>('/api/auth/login/google', { method: 'POST', body: JSON.stringify({ credential, email, name }) }),
+  loginTelegram: (data: { id: number; first_name?: string; username?: string; auth_date?: string; hash?: string }) =>
+    request<AuthSession>('/api/auth/login/telegram', { method: 'POST', body: JSON.stringify(data) }),
   loginWithCode: (code: string) =>
     request<AuthSession>('/api/auth/login/code', { method: 'POST', body: JSON.stringify({ code }) }),
   setupAdmin: (password: string) =>
