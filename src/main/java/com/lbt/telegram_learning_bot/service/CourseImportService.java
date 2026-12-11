@@ -20,6 +20,9 @@ import java.util.UUID;
 
 import static com.lbt.telegram_learning_bot.util.Constants.ENTITY_BLOCK;
 import static com.lbt.telegram_learning_bot.util.Constants.ENTITY_QUESTION;
+import static com.lbt.telegram_learning_bot.util.Constants.TEST_TYPE_COURSE;
+import static com.lbt.telegram_learning_bot.util.Constants.TEST_TYPE_SECTION;
+import static com.lbt.telegram_learning_bot.util.Constants.TEST_TYPE_TOPIC;
 
 @Slf4j
 @Service
@@ -37,6 +40,8 @@ public class CourseImportService {
     private final ObjectMapper objectMapper;
     private final UserProgressRepository userProgressRepository;
     private final UserStudyTimeRepository userStudyTimeRepository;
+    private final UserMistakeRepository userMistakeRepository;
+    private final UserTestResultRepository userTestResultRepository;
     private final ImageStorageService imageStorageService;
 
     // ================== Импорт полного курса из JSON ==================
@@ -82,7 +87,7 @@ public class CourseImportService {
 
     @Transactional
     public Course importCourseStructure(CourseStructureImportDto dto) {
-        validateCourseStructureDto(dto);
+        validateCourseStructureDto(dto, false);
         Course course = new Course();
         course.setTitle(dto.getTitle());
         course.setDescription(dto.getDescription());
@@ -118,20 +123,20 @@ public class CourseImportService {
     public Section importSection(SectionImportDto dto, Section existingSection) {
         validateSectionImportDto(dto);
 
-        // Удаляем все записи прогресса, связанные с вопросами раздела
-        List<Topic> topics = topicRepository.findBySectionIdOrderByOrderIndexAsc(existingSection.getId());
-        for (Topic topic : topics) {
-            List<Block> blocks = blockRepository.findByTopicIdOrderByOrderIndexAsc(topic.getId());
-            for (Block block : blocks) {
-                List<Question> questions = questionRepository.findByBlockIdOrderByOrderIndexAsc(block.getId());
-                for (Question question : questions) {
-                    userProgressRepository.deleteByQuestionId(question.getId());
-                }
-            }
+        Long sectionId = existingSection.getId();
+        List<Long> topicIds = topicRepository.findBySectionIdOrderByOrderIndexAsc(sectionId)
+                .stream().map(Topic::getId).toList();
+        if (!topicIds.isEmpty()) {
+            userTestResultRepository.deleteByTestTypeAndTestIdIn(TEST_TYPE_TOPIC, topicIds);
         }
+        userTestResultRepository.deleteByTestTypeAndTestId(TEST_TYPE_SECTION, sectionId);
+        userMistakeRepository.deleteBySectionId(sectionId);
+        userStudyTimeRepository.deleteBySectionId(sectionId);
+        userProgressRepository.deleteBySectionId(sectionId);
 
         // Удаляем старый раздел (каскадно удалятся темы, блоки, вопросы, изображения)
         sectionRepository.delete(existingSection);
+        sectionRepository.flush();
 
         // Создаём новый раздел
         Section newSection = new Section();
@@ -166,29 +171,31 @@ public class CourseImportService {
     public Topic importTopicWithImages(TopicImportDto dto, Topic existingTopic, Map<String, byte[]> imageFiles) {
         validateTopicImportDto(dto);
 
-        // Удаляем старые записи прогресса
-        List<Block> oldBlocks = blockRepository.findByTopicIdOrderByOrderIndexAsc(existingTopic.getId());
-        for (Block block : oldBlocks) {
-            List<Question> questions = questionRepository.findByBlockIdOrderByOrderIndexAsc(block.getId());
-            for (Question question : questions) {
-                userProgressRepository.deleteByQuestionId(question.getId());
-            }
-        }
+        Long topicId = existingTopic.getId();
+        userTestResultRepository.deleteByTestTypeAndTestId(TEST_TYPE_TOPIC, topicId);
+        userMistakeRepository.deleteByTopicId(topicId);
+        userStudyTimeRepository.deleteByTopicId(topicId);
+        userProgressRepository.deleteByTopicId(topicId);
 
         // Удаляем старую тему (каскадно)
         topicRepository.delete(existingTopic);
+        topicRepository.flush();
 
-        // Создаём новую тему
+        return createTopicWithImages(dto, existingTopic.getSection(), existingTopic.getOrderIndex(), imageFiles);
+    }
+
+    @Transactional
+    public Topic createTopicWithImages(TopicImportDto dto, Section section, int orderIndex, Map<String, byte[]> imageFiles) {
+        validateTopicImportDto(dto);
+
         Topic newTopic = new Topic();
-        newTopic.setSection(existingTopic.getSection());
+        newTopic.setSection(section);
         newTopic.setTitle(dto.getTitle());
         newTopic.setDescription(dto.getDescription());
-        newTopic.setOrderIndex(existingTopic.getOrderIndex());
+        newTopic.setOrderIndex(orderIndex);
         newTopic = topicRepository.save(newTopic);
 
-        // Импортируем блоки с возможными изображениями
         createBlocksForTopic(newTopic, dto.getBlocks(), imageFiles);
-
         return newTopic;
     }
 
@@ -379,6 +386,17 @@ public class CourseImportService {
      */
     @Transactional
     public void deleteCourse(Long courseId) {
+        List<Section> sections = sectionRepository.findByCourseIdOrderByOrderIndexAsc(courseId);
+        List<Long> sectionIds = sections.stream().map(Section::getId).toList();
+        if (!sectionIds.isEmpty()) {
+            List<Long> topicIds = topicRepository.findBySectionIds(sectionIds).stream().map(Topic::getId).toList();
+            if (!topicIds.isEmpty()) {
+                userTestResultRepository.deleteByTestTypeAndTestIdIn(TEST_TYPE_TOPIC, topicIds);
+            }
+            userTestResultRepository.deleteByTestTypeAndTestIdIn(TEST_TYPE_SECTION, sectionIds);
+        }
+        userTestResultRepository.deleteByTestTypeAndTestId(TEST_TYPE_COURSE, courseId);
+        userMistakeRepository.deleteByCourseId(courseId);
         userStudyTimeRepository.deleteByCourseId(courseId);
         userProgressRepository.deleteByCourseId(courseId);
         courseRepository.deleteById(courseId);
@@ -408,32 +426,47 @@ public class CourseImportService {
 
     private void validateCourseImportDto(CourseImportDto dto) {
         List<String> errors = new ArrayList<>();
+        if (dto == null) {
+            throw new InvalidJsonException("Ошибки в JSON:\nПустой объект курса");
+        }
         if (dto.getTitle() == null || dto.getTitle().trim().isEmpty())
             errors.add("Название курса не может быть пустым");
         if (dto.getDescription() == null || dto.getDescription().trim().isEmpty())
             errors.add("Описание курса не может быть пустым");
-        if (dto.getSections() == null || dto.getSections().isEmpty())
+        if (dto.getSections() == null || dto.getSections().isEmpty()) {
             errors.add("Курс должен содержать хотя бы один раздел");
-        // ... (остальная валидация аналогична существующей)
+        } else {
+            for (int s = 0; s < dto.getSections().size(); s++) {
+                validateSectionTree("Раздел " + (s + 1), dto.getSections().get(s), errors);
+            }
+        }
         if (!errors.isEmpty())
             throw new InvalidJsonException("Ошибки в JSON:\n" + String.join("\n", errors));
     }
 
-    private void validateCourseStructureDto(CourseStructureImportDto dto) {
+    private void validateCourseStructureDto(CourseStructureImportDto dto, boolean allowEmptyTopics) {
         List<String> errors = new ArrayList<>();
+        if (dto == null) {
+            throw new InvalidJsonException("Ошибки в JSON структуры:\nПустой объект курса");
+        }
         if (dto.getTitle() == null || dto.getTitle().trim().isEmpty())
             errors.add("Название курса не может быть пустым");
         if (dto.getSections() != null) {
             for (int i = 0; i < dto.getSections().size(); i++) {
                 SectionStructureImportDto sec = dto.getSections().get(i);
                 if (sec.getTitle() == null || sec.getTitle().trim().isEmpty())
-                    errors.add("Раздел " + (i+1) + ": название не может быть пустым");
-                if (sec.getTopics() == null || sec.getTopics().isEmpty())
-                    errors.add("Раздел " + (i+1) + ": должен содержать хотя бы одну тему");
-                for (int j = 0; j < sec.getTopics().size(); j++) {
-                    TopicStructureImportDto topic = sec.getTopics().get(j);
-                    if (topic.getTitle() == null || topic.getTitle().trim().isEmpty())
-                        errors.add("Раздел " + (i+1) + ", тема " + (j+1) + ": название не может быть пустым");
+                    errors.add("Раздел " + (i + 1) + ": название не может быть пустым");
+                List<TopicStructureImportDto> topics = sec.getTopics();
+                if (topics == null || topics.isEmpty()) {
+                    if (!allowEmptyTopics) {
+                        errors.add("Раздел " + (i + 1) + ": должен содержать хотя бы одну тему");
+                    }
+                } else {
+                    for (int j = 0; j < topics.size(); j++) {
+                        TopicStructureImportDto topic = topics.get(j);
+                        if (topic.getTitle() == null || topic.getTitle().trim().isEmpty())
+                            errors.add("Раздел " + (i + 1) + ", тема " + (j + 1) + ": название не может быть пустым");
+                    }
                 }
             }
         } else {
@@ -445,30 +478,94 @@ public class CourseImportService {
 
     private void validateSectionImportDto(SectionImportDto dto) {
         List<String> errors = new ArrayList<>();
-        if (dto.getTitle() == null || dto.getTitle().trim().isEmpty())
-            errors.add("Название раздела не может быть пустым");
-        if (dto.getTopics() == null || dto.getTopics().isEmpty())
-            errors.add("Раздел должен содержать хотя бы одну тему");
-        // Можно добавить более глубокую валидацию тем, но она будет выполнена в validateTopicImportDto
+        if (dto == null) {
+            throw new InvalidJsonException("Ошибки в JSON раздела:\nПустой объект раздела");
+        }
+        validateSectionTree("Раздел", dto, errors);
         if (!errors.isEmpty())
             throw new InvalidJsonException("Ошибки в JSON раздела:\n" + String.join("\n", errors));
     }
 
     private void validateTopicImportDto(TopicImportDto dto) {
         List<String> errors = new ArrayList<>();
-        if (dto.getTitle() == null || dto.getTitle().trim().isEmpty())
-            errors.add("Название темы не может быть пустым");
-        if (dto.getBlocks() == null || dto.getBlocks().isEmpty())
-            errors.add("Тема должна содержать хотя бы один блок");
-        // ... (остальная валидация блоков и вопросов, как в существующем коде)
+        if (dto == null) {
+            throw new InvalidJsonException("Ошибки в JSON темы:\nПустой объект темы");
+        }
+        validateTopicTree("Тема", dto, errors);
         if (!errors.isEmpty())
             throw new InvalidJsonException("Ошибки в JSON темы:\n" + String.join("\n", errors));
+    }
+
+    private void validateSectionTree(String prefix, SectionImportDto sec, List<String> errors) {
+        if (sec == null) {
+            errors.add(prefix + ": пустой раздел");
+            return;
+        }
+        if (sec.getTitle() == null || sec.getTitle().trim().isEmpty())
+            errors.add(prefix + ": название раздела не может быть пустым");
+        if (sec.getTopics() == null || sec.getTopics().isEmpty()) {
+            errors.add(prefix + ": раздел должен содержать хотя бы одну тему");
+            return;
+        }
+        for (int t = 0; t < sec.getTopics().size(); t++) {
+            validateTopicTree(prefix + ", тема " + (t + 1), sec.getTopics().get(t), errors);
+        }
+    }
+
+    private void validateTopicTree(String prefix, TopicImportDto topic, List<String> errors) {
+        if (topic == null) {
+            errors.add(prefix + ": пустая тема");
+            return;
+        }
+        if (topic.getTitle() == null || topic.getTitle().trim().isEmpty())
+            errors.add(prefix + ": название темы не может быть пустым");
+        if (topic.getBlocks() == null || topic.getBlocks().isEmpty()) {
+            errors.add(prefix + ": тема должна содержать хотя бы один блок");
+            return;
+        }
+        for (int b = 0; b < topic.getBlocks().size(); b++) {
+            validateBlockTree(prefix + ", блок " + (b + 1), topic.getBlocks().get(b), errors);
+        }
+    }
+
+    private void validateBlockTree(String prefix, BlockImportDto block, List<String> errors) {
+        if (block == null) {
+            errors.add(prefix + ": пустой блок");
+            return;
+        }
+        if (block.getText() == null || block.getText().trim().isEmpty())
+            errors.add(prefix + ": текст блока не может быть пустым");
+        if (block.getQuestions() == null) return;
+        for (int q = 0; q < block.getQuestions().size(); q++) {
+            QuestionImportDto question = block.getQuestions().get(q);
+            String qPrefix = prefix + ", вопрос " + (q + 1);
+            if (question == null) {
+                errors.add(qPrefix + ": пустой вопрос");
+                continue;
+            }
+            if (question.getText() == null || question.getText().trim().isEmpty())
+                errors.add(qPrefix + ": текст вопроса не может быть пустым");
+            if (question.getOptions() == null || question.getOptions().size() < 2) {
+                errors.add(qPrefix + ": должно быть не менее 2 вариантов ответа");
+            } else {
+                for (int o = 0; o < question.getOptions().size(); o++) {
+                    String opt = question.getOptions().get(o);
+                    if (opt == null || opt.trim().isEmpty()) {
+                        errors.add(qPrefix + ", вариант " + (o + 1) + ": текст варианта не может быть пустым");
+                    }
+                }
+                if (question.getCorrectIndex() < 0 || question.getCorrectIndex() >= question.getOptions().size()) {
+                    errors.add(qPrefix + ": correctIndex (" + question.getCorrectIndex()
+                            + ") вне допустимого диапазона [0.." + (question.getOptions().size() - 1) + "]");
+                }
+            }
+        }
     }
 
     // CourseImportService.java
     @Transactional
     public Course createCourseOnly(CourseStructureImportDto dto) {
-        validateCourseStructureDto(dto); // валидация структуры (но разделы и темы не создаются)
+        validateCourseStructureDto(dto, true); // валидация структуры (для ZIP темы приходят отдельными файлами)
         Course course = new Course();
         course.setTitle(dto.getTitle());
         course.setDescription(dto.getDescription());

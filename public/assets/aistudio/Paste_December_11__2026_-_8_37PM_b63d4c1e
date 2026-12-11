@@ -1,0 +1,225 @@
+[INFO] Replacing main artifact /home/rosenberg/Проекты/telegram-learning-bot/target/telegram-learning-bot-0.0.1-SNAPSHOT.jar with repackaged archive, adding nested dependencies in BOOT-INF/.
+[INFO] The original artifact has been renamed to /home/rosenberg/Проекты/telegram-learning-bot/target/telegram-learning-bot-0.0.1-SNAPSHOT.jar.original
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  02:42 min
+[INFO] Finished at: 2026-12-11T20:36:47+03:00
+[INFO] ------------------------------------------------------------------------
+✅ Собранный Jar: telegram-learning-bot-0.0.1-SNAPSHOT.jar
+
+⚠️  ВНИМАНИЕ: TELEGRAM_BOT_TOKEN не задан или содержит шаблонный токен.
+   Приложение запустится и подключится к БД, но обновления от пользователей Telegram приниматься не будут.
+   Чтобы бот отвечал в Telegram, укажите реальный токен в файле .env.
+
+==========================================================
+>>> Telegram Learning Bot запускается
+>>> Порт сервера:  http://localhost:8080
+>>> База данных:   jdbc:postgresql://localhost:5432/telegram_learning_bot
+>>> Файл логов:    /home/rosenberg/Проекты/telegram-learning-bot/logs/backend.log
+>>> Смотреть логи: tail -f /home/rosenberg/Проекты/telegram-learning-bot/logs/backend.log
+>>> Остановка:     Ctrl+C
+>>> PostgreSQL работал до запуска — останется активным после остановки
+==========================================================
+
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.0.3)
+
+2026-12-11T20:36:48.166+03:00  INFO 200396 --- [           main] c.l.t.TelegramLearningBotApplication     : Starting TelegramLearningBotApplication v0.0.1-SNAPSHOT using Java 25.0.5.1 with PID 200396 (/home/rosenberg/Проекты/telegram-learning-bot/target/telegram-learning-bot-0.0.1-SNAPSHOT.jar started by rosenberg in /home/rosenberg/Проекты/telegram-learning-bot)
+2026-12-11T20:36:48.167+03:00 DEBUG 200396 --- [           main] c.l.t.TelegramLearningBotApplication     : Running with Spring Boot v4.0.3, Spring v7.0.5
+2026-12-11T20:36:48.168+03:00  INFO 200396 --- [           main] c.l.t.TelegramLearningBotApplication     : No active profile set, falling back to 1 default profile: "default"
+2026-12-11T20:36:48.808+03:00  INFO 200396 --- [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-11T20:36:48.867+03:00  INFO 200396 --- [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 52 ms. Found 18 JPA repository interfaces.
+2026-12-11T20:36:49.313+03:00  INFO 200396 --- [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 8080 (http)
+2026-12-11T20:36:49.342+03:00  INFO 200396 --- [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-11T20:36:49.342+03:00  INFO 200396 --- [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.18]
+2026-12-11T20:36:49.369+03:00  INFO 200396 --- [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 1172 ms
+2026-12-11T20:36:49.607+03:00  INFO 200396 --- [           main] org.hibernate.orm.jpa                    : HHH008540: Processing PersistenceUnitInfo [name: default]
+2026-12-11T20:36:49.635+03:00  INFO 200396 --- [           main] org.hibernate.orm.core                   : HHH000001: Hibernate ORM core version 7.2.4.Final
+2026-12-11T20:36:49.923+03:00  INFO 200396 --- [           main] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-11T20:36:49.943+03:00  INFO 200396 --- [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-11T20:36:50.083+03:00  INFO 200396 --- [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@24a807a9
+2026-12-11T20:36:50.084+03:00  INFO 200396 --- [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-11T20:36:50.105+03:00  WARN 200396 --- [           main] org.hibernate.orm.deprecation            : HHH90000025: PostgreSQLDialect does not need to be specified explicitly using 'hibernate.dialect' (remove the property setting and it will be selected by default)
+2026-12-11T20:36:50.120+03:00  INFO 200396 --- [           main] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [jdbc:postgresql://localhost:5432/telegram_learning_bot]
+	Database driver: PostgreSQL JDBC Driver
+	Database dialect: PostgreSQLDialect
+	Database version: 18.3
+	Default catalog/schema: telegram_learning_bot/public
+	Autocommit mode: undefined/unknown
+	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-11T20:36:50.852+03:00  INFO 200396 --- [           main] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-11T20:36:50.854+03:00  INFO 200396 --- [           main] org.hibernate.orm.jdbc.batch             : HHH100501: Automatic JDBC statement batching enabled (maximum batch size 50)
+2026-12-11T20:36:50.920+03:00  WARN 200396 --- [           main] org.hibernate.orm.jdbc.warn              : HHH000247: ErrorCode: 0, SQLState: 00000
+2026-12-11T20:36:50.920+03:00  WARN 200396 --- [           main] org.hibernate.orm.jdbc.warn              : ограничение "ukk9h0kdipjdda3ph4kkbp4c7mi" в таблице "link_codes" не существует, пропускается
+2026-12-11T20:36:50.922+03:00  WARN 200396 --- [           main] org.hibernate.orm.jdbc.warn              : HHH000247: ErrorCode: 0, SQLState: 00000
+2026-12-11T20:36:50.923+03:00  WARN 200396 --- [           main] org.hibernate.orm.jdbc.warn              : ограничение "uq_platform_external" в таблице "linked_accounts" не существует, пропускается
+2026-12-11T20:36:50.925+03:00  WARN 200396 --- [           main] org.hibernate.orm.jdbc.warn              : HHH000247: ErrorCode: 0, SQLState: 00000
+2026-12-11T20:36:50.925+03:00  WARN 200396 --- [           main] org.hibernate.orm.jdbc.warn              : ограничение "ukimu432eowew8rass35arcyyrr" в таблице "user_mistake" не существует, пропускается
+2026-12-11T20:36:50.927+03:00  WARN 200396 --- [           main] org.hibernate.orm.jdbc.warn              : HHH000247: ErrorCode: 0, SQLState: 00000
+2026-12-11T20:36:50.927+03:00  WARN 200396 --- [           main] org.hibernate.orm.jdbc.warn              : ограничение "uknumm8miqh1gpjeqtcyojpwuxw" в таблице "user_study_time" не существует, пропускается
+2026-12-11T20:36:50.930+03:00  WARN 200396 --- [           main] org.hibernate.orm.jdbc.warn              : HHH000247: ErrorCode: 0, SQLState: 00000
+2026-12-11T20:36:50.930+03:00  WARN 200396 --- [           main] org.hibernate.orm.jdbc.warn              : ограничение "ukbf3eaymvc801ssekoanmriomh" в таблице "user_test_result" не существует, пропускается
+2026-12-11T20:36:50.949+03:00  INFO 200396 --- [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-11T20:36:50.989+03:00  INFO 200396 --- [           main] o.s.d.j.r.query.QueryEnhancerFactories   : Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-11T20:36:51.744+03:00  WARN 200396 --- [           main] c.l.t.s.cloud.GoogleDriveStorageService  : Google Drive OAuth2 credentials are not configured. Service will be disabled.
+2026-12-11T20:36:51.885+03:00  INFO 200396 --- [           main] c.l.t.service.MaintenanceModeService     : Initialized maintenance mode: disabled
+2026-12-11T20:36:52.042+03:00  INFO 200396 --- [           main] c.l.t.telegram.TelegramBotHandler        : TelegramBotHandler (dispatcher) initialized
+2026-12-11T20:36:52.057+03:00  INFO 200396 --- [           main] c.l.t.telegram.TelegramBotPoller         : Telegram bot polling started (executor threads: 32)
+2026-12-11T20:36:52.059+03:00  WARN 200396 --- [           main] ConfigServletWebServerApplicationContext : Exception encountered during context initialization - cancelling refresh attempt: org.springframework.beans.factory.UnsatisfiedDependencyException: Error creating bean with name 'vkFileDownloader' defined in URL [jar:nested:/home/rosenberg/Проекты/telegram-learning-bot/target/telegram-learning-bot-0.0.1-SNAPSHOT.jar/!BOOT-INF/classes/!/com/lbt/telegram_learning_bot/vk/VkFileDownloader.class]: Unsatisfied dependency expressed through constructor parameter 0: Error creating bean with name 'vkHttpClient' defined in URL [jar:nested:/home/rosenberg/Проекты/telegram-learning-bot/target/telegram-learning-bot-0.0.1-SNAPSHOT.jar/!BOOT-INF/classes/!/com/lbt/telegram_learning_bot/vk/VkHttpClient.class]: Unsatisfied dependency expressed through constructor parameter 1: Failed to convert value of type 'java.lang.String' to required type 'int'; For input string: ""
+2026-12-11T20:36:52.059+03:00  INFO 200396 --- [           main] c.l.t.telegram.TelegramBotPoller         : Telegram bot polling stopped
+2026-12-11T20:36:52.060+03:00  INFO 200396 --- [           main] j.LocalContainerEntityManagerFactoryBean : Closing JPA EntityManagerFactory for persistence unit 'default'
+2026-12-11T20:36:52.062+03:00  INFO 200396 --- [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown initiated...
+2026-12-11T20:36:52.064+03:00  INFO 200396 --- [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown completed.
+2026-12-11T20:36:52.066+03:00  INFO 200396 --- [           main] o.apache.catalina.core.StandardService   : Stopping service [Tomcat]
+2026-12-11T20:36:52.077+03:00  INFO 200396 --- [           main] .s.b.a.l.ConditionEvaluationReportLogger : 
+
+Error starting ApplicationContext. To display the condition evaluation report re-run your application with 'debug' enabled.
+2026-12-11T20:36:52.098+03:00 ERROR 200396 --- [           main] o.s.boot.SpringApplication               : Application run failed
+
+org.springframework.beans.factory.UnsatisfiedDependencyException: Error creating bean with name 'vkFileDownloader' defined in URL [jar:nested:/home/rosenberg/Проекты/telegram-learning-bot/target/telegram-learning-bot-0.0.1-SNAPSHOT.jar/!BOOT-INF/classes/!/com/lbt/telegram_learning_bot/vk/VkFileDownloader.class]: Unsatisfied dependency expressed through constructor parameter 0: Error creating bean with name 'vkHttpClient' defined in URL [jar:nested:/home/rosenberg/Проекты/telegram-learning-bot/target/telegram-learning-bot-0.0.1-SNAPSHOT.jar/!BOOT-INF/classes/!/com/lbt/telegram_learning_bot/vk/VkHttpClient.class]: Unsatisfied dependency expressed through constructor parameter 1: Failed to convert value of type 'java.lang.String' to required type 'int'; For input string: ""
+	at org.springframework.beans.factory.support.ConstructorResolver.createArgumentArray(ConstructorResolver.java:804)
+	at org.springframework.beans.factory.support.ConstructorResolver.autowireConstructor(ConstructorResolver.java:240)
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.autowireConstructor(AbstractAutowireCapableBeanFactory.java:1382)
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.createBeanInstance(AbstractAutowireCapableBeanFactory.java:1221)
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.doCreateBean(AbstractAutowireCapableBeanFactory.java:565)
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.createBean(AbstractAutowireCapableBeanFactory.java:525)
+	at org.springframework.beans.factory.support.AbstractBeanFactory.lambda$doGetBean$0(AbstractBeanFactory.java:333)
+	at org.springframework.beans.factory.support.DefaultSingletonBeanRegistry.getSingleton(DefaultSingletonBeanRegistry.java:371)
+	at org.springframework.beans.factory.support.AbstractBeanFactory.doGetBean(AbstractBeanFactory.java:331)
+	at org.springframework.beans.factory.support.AbstractBeanFactory.getBean(AbstractBeanFactory.java:196)
+	at org.springframework.beans.factory.support.DefaultListableBeanFactory.instantiateSingleton(DefaultListableBeanFactory.java:1218)
+	at org.springframework.beans.factory.support.DefaultListableBeanFactory.preInstantiateSingleton(DefaultListableBeanFactory.java:1184)
+	at org.springframework.beans.factory.support.DefaultListableBeanFactory.preInstantiateSingletons(DefaultListableBeanFactory.java:1121)
+	at org.springframework.context.support.AbstractApplicationContext.finishBeanFactoryInitialization(AbstractApplicationContext.java:994)
+	at org.springframework.context.support.AbstractApplicationContext.refresh(AbstractApplicationContext.java:621)
+	at org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext.refresh(ServletWebServerApplicationContext.java:143)
+	at org.springframework.boot.SpringApplication.refresh(SpringApplication.java:756)
+	at org.springframework.boot.SpringApplication.refreshContext(SpringApplication.java:445)
+	at org.springframework.boot.SpringApplication.run(SpringApplication.java:321)
+	at org.springframework.boot.SpringApplication.run(SpringApplication.java:1365)
+	at org.springframework.boot.SpringApplication.run(SpringApplication.java:1354)
+	at com.lbt.telegram_learning_bot.TelegramLearningBotApplication.main(TelegramLearningBotApplication.java:11)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.springframework.boot.loader.launch.Launcher.launch(Launcher.java:106)
+	at org.springframework.boot.loader.launch.Launcher.launch(Launcher.java:64)
+	at org.springframework.boot.loader.launch.JarLauncher.main(JarLauncher.java:40)
+Caused by: org.springframework.beans.factory.UnsatisfiedDependencyException: Error creating bean with name 'vkHttpClient' defined in URL [jar:nested:/home/rosenberg/Проекты/telegram-learning-bot/target/telegram-learning-bot-0.0.1-SNAPSHOT.jar/!BOOT-INF/classes/!/com/lbt/telegram_learning_bot/vk/VkHttpClient.class]: Unsatisfied dependency expressed through constructor parameter 1: Failed to convert value of type 'java.lang.String' to required type 'int'; For input string: ""
+	at org.springframework.beans.factory.support.ConstructorResolver.createArgumentArray(ConstructorResolver.java:804)
+	at org.springframework.beans.factory.support.ConstructorResolver.autowireConstructor(ConstructorResolver.java:240)
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.autowireConstructor(AbstractAutowireCapableBeanFactory.java:1382)
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.createBeanInstance(AbstractAutowireCapableBeanFactory.java:1221)
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.doCreateBean(AbstractAutowireCapableBeanFactory.java:565)
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.createBean(AbstractAutowireCapableBeanFactory.java:525)
+	at org.springframework.beans.factory.support.AbstractBeanFactory.lambda$doGetBean$0(AbstractBeanFactory.java:333)
+	at org.springframework.beans.factory.support.DefaultSingletonBeanRegistry.getSingleton(DefaultSingletonBeanRegistry.java:371)
+	at org.springframework.beans.factory.support.AbstractBeanFactory.doGetBean(AbstractBeanFactory.java:331)
+	at org.springframework.beans.factory.support.AbstractBeanFactory.getBean(AbstractBeanFactory.java:201)
+	at org.springframework.beans.factory.support.DefaultListableBeanFactory.resolveBean(DefaultListableBeanFactory.java:1225)
+	at org.springframework.beans.factory.support.DefaultListableBeanFactory.doResolveDependency(DefaultListableBeanFactory.java:1704)
+	at org.springframework.beans.factory.support.DefaultListableBeanFactory.resolveDependency(DefaultListableBeanFactory.java:1651)
+	at org.springframework.beans.factory.support.ConstructorResolver.resolveAutowiredArgument(ConstructorResolver.java:912)
+	at org.springframework.beans.factory.support.ConstructorResolver.createArgumentArray(ConstructorResolver.java:791)
+	... 26 common frames omitted
+Caused by: org.springframework.beans.TypeMismatchException: Failed to convert value of type 'java.lang.String' to required type 'int'; For input string: ""
+	at org.springframework.beans.TypeConverterSupport.convertIfNecessary(TypeConverterSupport.java:82)
+	at org.springframework.beans.TypeConverterSupport.convertIfNecessary(TypeConverterSupport.java:67)
+	at org.springframework.beans.factory.support.DefaultListableBeanFactory.doResolveDependency(DefaultListableBeanFactory.java:1679)
+	at org.springframework.beans.factory.support.DefaultListableBeanFactory.resolveDependency(DefaultListableBeanFactory.java:1651)
+	at org.springframework.beans.factory.support.ConstructorResolver.resolveAutowiredArgument(ConstructorResolver.java:912)
+	at org.springframework.beans.factory.support.ConstructorResolver.createArgumentArray(ConstructorResolver.java:791)
+	... 40 common frames omitted
+Caused by: java.lang.NumberFormatException: For input string: ""
+	at java.base/java.lang.NumberFormatException.forInputString(NumberFormatException.java:67)
+	at java.base/java.lang.Integer.parseInt(Integer.java:542)
+	at java.base/java.lang.Integer.valueOf(Integer.java:912)
+	at org.springframework.util.NumberUtils.parseNumber(NumberUtils.java:201)
+	at org.springframework.beans.propertyeditors.CustomNumberEditor.setAsText(CustomNumberEditor.java:115)
+	at org.springframework.beans.TypeConverterDelegate.doConvertTextValue(TypeConverterDelegate.java:434)
+	at org.springframework.beans.TypeConverterDelegate.doConvertValue(TypeConverterDelegate.java:407)
+	at org.springframework.beans.TypeConverterDelegate.convertIfNecessary(TypeConverterDelegate.java:158)
+	at org.springframework.beans.TypeConverterSupport.convertIfNecessary(TypeConverterSupport.java:75)
+	... 45 common frames omitted
+
+
+❌ Приложение завершилось с ошибкой. Последние 60 строк лога:
+----------------------------------------------------------
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.doCreateBean(AbstractAutowireCapableBeanFactory.java:565)
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.createBean(AbstractAutowireCapableBeanFactory.java:525)
+	at org.springframework.beans.factory.support.AbstractBeanFactory.lambda$doGetBean$0(AbstractBeanFactory.java:333)
+	at org.springframework.beans.factory.support.DefaultSingletonBeanRegistry.getSingleton(DefaultSingletonBeanRegistry.java:371)
+	at org.springframework.beans.factory.support.AbstractBeanFactory.doGetBean(AbstractBeanFactory.java:331)
+	at org.springframework.beans.factory.support.AbstractBeanFactory.getBean(AbstractBeanFactory.java:196)
+	at org.springframework.beans.factory.support.DefaultListableBeanFactory.instantiateSingleton(DefaultListableBeanFactory.java:1218)
+	at org.springframework.beans.factory.support.DefaultListableBeanFactory.preInstantiateSingleton(DefaultListableBeanFactory.java:1184)
+	at org.springframework.beans.factory.support.DefaultListableBeanFactory.preInstantiateSingletons(DefaultListableBeanFactory.java:1121)
+	at org.springframework.context.support.AbstractApplicationContext.finishBeanFactoryInitialization(AbstractApplicationContext.java:994)
+	at org.springframework.context.support.AbstractApplicationContext.refresh(AbstractApplicationContext.java:621)
+	at org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext.refresh(ServletWebServerApplicationContext.java:143)
+	at org.springframework.boot.SpringApplication.refresh(SpringApplication.java:756)
+	at org.springframework.boot.SpringApplication.refreshContext(SpringApplication.java:445)
+	at org.springframework.boot.SpringApplication.run(SpringApplication.java:321)
+	at org.springframework.boot.SpringApplication.run(SpringApplication.java:1365)
+	at org.springframework.boot.SpringApplication.run(SpringApplication.java:1354)
+	at com.lbt.telegram_learning_bot.TelegramLearningBotApplication.main(TelegramLearningBotApplication.java:11)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at org.springframework.boot.loader.launch.Launcher.launch(Launcher.java:106)
+	at org.springframework.boot.loader.launch.Launcher.launch(Launcher.java:64)
+	at org.springframework.boot.loader.launch.JarLauncher.main(JarLauncher.java:40)
+Caused by: org.springframework.beans.factory.UnsatisfiedDependencyException: Error creating bean with name 'vkHttpClient' defined in URL [jar:nested:/home/rosenberg/Проекты/telegram-learning-bot/target/telegram-learning-bot-0.0.1-SNAPSHOT.jar/!BOOT-INF/classes/!/com/lbt/telegram_learning_bot/vk/VkHttpClient.class]: Unsatisfied dependency expressed through constructor parameter 1: Failed to convert value of type 'java.lang.String' to required type 'int'; For input string: ""
+	at org.springframework.beans.factory.support.ConstructorResolver.createArgumentArray(ConstructorResolver.java:804)
+	at org.springframework.beans.factory.support.ConstructorResolver.autowireConstructor(ConstructorResolver.java:240)
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.autowireConstructor(AbstractAutowireCapableBeanFactory.java:1382)
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.createBeanInstance(AbstractAutowireCapableBeanFactory.java:1221)
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.doCreateBean(AbstractAutowireCapableBeanFactory.java:565)
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.createBean(AbstractAutowireCapableBeanFactory.java:525)
+	at org.springframework.beans.factory.support.AbstractBeanFactory.lambda$doGetBean$0(AbstractBeanFactory.java:333)
+	at org.springframework.beans.factory.support.DefaultSingletonBeanRegistry.getSingleton(DefaultSingletonBeanRegistry.java:371)
+	at org.springframework.beans.factory.support.AbstractBeanFactory.doGetBean(AbstractBeanFactory.java:331)
+	at org.springframework.beans.factory.support.AbstractBeanFactory.getBean(AbstractBeanFactory.java:201)
+	at org.springframework.beans.factory.support.DefaultListableBeanFactory.resolveBean(DefaultListableBeanFactory.java:1225)
+	at org.springframework.beans.factory.support.DefaultListableBeanFactory.doResolveDependency(DefaultListableBeanFactory.java:1704)
+	at org.springframework.beans.factory.support.DefaultListableBeanFactory.resolveDependency(DefaultListableBeanFactory.java:1651)
+	at org.springframework.beans.factory.support.ConstructorResolver.resolveAutowiredArgument(ConstructorResolver.java:912)
+	at org.springframework.beans.factory.support.ConstructorResolver.createArgumentArray(ConstructorResolver.java:791)
+	... 26 common frames omitted
+Caused by: org.springframework.beans.TypeMismatchException: Failed to convert value of type 'java.lang.String' to required type 'int'; For input string: ""
+	at org.springframework.beans.TypeConverterSupport.convertIfNecessary(TypeConverterSupport.java:82)
+	at org.springframework.beans.TypeConverterSupport.convertIfNecessary(TypeConverterSupport.java:67)
+	at org.springframework.beans.factory.support.DefaultListableBeanFactory.doResolveDependency(DefaultListableBeanFactory.java:1679)
+	at org.springframework.beans.factory.support.DefaultListableBeanFactory.resolveDependency(DefaultListableBeanFactory.java:1651)
+	at org.springframework.beans.factory.support.ConstructorResolver.resolveAutowiredArgument(ConstructorResolver.java:912)
+	at org.springframework.beans.factory.support.ConstructorResolver.createArgumentArray(ConstructorResolver.java:791)
+	... 40 common frames omitted
+Caused by: java.lang.NumberFormatException: For input string: ""
+	at java.base/java.lang.NumberFormatException.forInputString(NumberFormatException.java:67)
+	at java.base/java.lang.Integer.parseInt(Integer.java:542)
+	at java.base/java.lang.Integer.valueOf(Integer.java:912)
+	at org.springframework.util.NumberUtils.parseNumber(NumberUtils.java:201)
+	at org.springframework.beans.propertyeditors.CustomNumberEditor.setAsText(CustomNumberEditor.java:115)
+	at org.springframework.beans.TypeConverterDelegate.doConvertTextValue(TypeConverterDelegate.java:434)
+	at org.springframework.beans.TypeConverterDelegate.doConvertValue(TypeConverterDelegate.java:407)
+	at org.springframework.beans.TypeConverterDelegate.convertIfNecessary(TypeConverterDelegate.java:158)
+	at org.springframework.beans.TypeConverterSupport.convertIfNecessary(TypeConverterSupport.java:75)
+	... 45 common frames omitted
+
+----------------------------------------------------------
+
+Останавливаем приложение (PID 200396)...
+Приложение остановлено.
+rosenberg@rosenpc:~/Проекты/telegram-learning-bot$ 
+

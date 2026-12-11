@@ -29,6 +29,26 @@ public interface UserMistakeRepository extends JpaRepository<UserMistake, Long> 
     @Query("DELETE FROM UserMistake um WHERE um.userId = :userId")
     void deleteByUserId(@Param("userId") Long userId);
 
+    @Modifying
+    @Transactional
+    @Query("DELETE FROM UserMistake um WHERE um.question.id = :questionId")
+    void deleteByQuestionId(@Param("questionId") Long questionId);
+
+    @Modifying
+    @Transactional
+    @Query("DELETE FROM UserMistake um WHERE um.question.id IN (SELECT q.id FROM Question q WHERE q.block.topic.id = :topicId)")
+    void deleteByTopicId(@Param("topicId") Long topicId);
+
+    @Modifying
+    @Transactional
+    @Query("DELETE FROM UserMistake um WHERE um.question.id IN (SELECT q.id FROM Question q WHERE q.block.topic.section.id = :sectionId)")
+    void deleteBySectionId(@Param("sectionId") Long sectionId);
+
+    @Modifying
+    @Transactional
+    @Query("DELETE FROM UserMistake um WHERE um.question.id IN (SELECT q.id FROM Question q WHERE q.block.topic.section.course.id = :courseId)")
+    void deleteByCourseId(@Param("courseId") Long courseId);
+
     // ================== НОВЫЙ МЕТОД ДЛЯ СЛИЯНИЯ АККАУНТОВ ==================
     /**
      * Объединяет записи об ошибках: копирует из slave в master,

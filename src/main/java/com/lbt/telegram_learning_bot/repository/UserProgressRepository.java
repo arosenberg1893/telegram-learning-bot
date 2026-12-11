@@ -113,10 +113,29 @@ public interface UserProgressRepository extends JpaRepository<UserProgress, Long
     @Query("SELECT p.course FROM UserProgress p WHERE p.userId = :userId GROUP BY p.course ORDER BY MAX(p.lastAccessedAt) DESC")
     Page<Course> findCoursesWithProgressOrderByLastAccessed(@Param("userId") Long userId, Pageable pageable);
 
+    @Query("SELECT p.course.id, p.question.id, p.answerResult, p.completedAt FROM UserProgress p " +
+            "WHERE p.userId = :userId AND p.mode = 'learning' AND p.course.id IN :courseIds AND p.question IS NOT NULL")
+    List<Object[]> findLearningAnswersByUserAndCourses(@Param("userId") Long userId, @Param("courseIds") List<Long> courseIds);
+
     @Modifying
     @Transactional
     @Query("DELETE FROM UserProgress up WHERE up.question.id = :questionId")
     void deleteByQuestionId(@Param("questionId") Long questionId);
+
+    @Modifying
+    @Transactional
+    @Query("DELETE FROM UserProgress up WHERE up.question.id IN (SELECT q.id FROM Question q WHERE q.block.topic.id = :topicId) " +
+            "OR up.block.id IN (SELECT b.id FROM Block b WHERE b.topic.id = :topicId) " +
+            "OR up.topic.id = :topicId")
+    void deleteByTopicId(@Param("topicId") Long topicId);
+
+    @Modifying
+    @Transactional
+    @Query("DELETE FROM UserProgress up WHERE up.question.id IN (SELECT q.id FROM Question q WHERE q.block.topic.section.id = :sectionId) " +
+            "OR up.block.id IN (SELECT b.id FROM Block b WHERE b.topic.section.id = :sectionId) " +
+            "OR up.topic.id IN (SELECT t.id FROM Topic t WHERE t.section.id = :sectionId) " +
+            "OR up.section.id = :sectionId")
+    void deleteBySectionId(@Param("sectionId") Long sectionId);
 
     @Modifying
     @Transactional

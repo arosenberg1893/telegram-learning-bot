@@ -241,14 +241,8 @@ public class BotDispatcher {
             }
             case AWAITING_LINK_CODE ->
                 platformCtx.handleLinkCode(userId, text);
-            case AWAITING_PAGE_SIZE_INPUT -> {
-                try {
-                    int size = Integer.parseInt(text.trim());
-                    settingsHandler.handlePageSizeInput(userId, String.valueOf(size), null);
-                } catch (NumberFormatException e) {
-                    platformCtx.sendMainMenu(userId, null);
-                }
-            }
+            case AWAITING_PAGE_SIZE_INPUT ->
+                settingsHandler.handlePageSizeInput(userId, text, null);
             case AWAITING_BACKUP_FILE ->
                 platformCtx.notifyExpectingFile(userId);
             default ->

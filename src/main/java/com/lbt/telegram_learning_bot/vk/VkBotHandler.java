@@ -232,7 +232,7 @@ public class VkBotHandler extends BaseHandler {
                 VkBotHandler.this.handleExportPdf(uid, vkUserId, msgId);
             }
             @Override public void handleLinkGenerate(Long uid) {
-                linkHandler.generateCode(uid, Platform.VK, sender);
+                linkHandler.generateCode(uid, Platform.VK, vkUserId, sender);
             }
             @Override public void handleLinkCode(Long uid, String code) {
                 linkHandler.applyCode(uid, code, Platform.VK, vkUserId, sender);

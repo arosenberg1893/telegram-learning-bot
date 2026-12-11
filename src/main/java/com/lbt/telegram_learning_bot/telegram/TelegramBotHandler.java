@@ -271,33 +271,26 @@ public class TelegramBotHandler extends BaseHandler {
                 TelegramBotHandler.this.handleExportPdf(uid, msgId);
             }
             @Override public void handleLinkGenerate(Long uid) {
-                linkHandler.generateCode(uid, Platform.TELEGRAM,
-                        new TelegramMessageSenderAdapter(telegramBot, sessionService, uid));
+                linkHandler.generateCode(uid, Platform.TELEGRAM, externalUserId, messageSender);
             }
             @Override public void handleLinkCode(Long uid, String code) {
-                linkHandler.applyCode(uid, code, Platform.TELEGRAM, externalUserId,
-                        new TelegramMessageSenderAdapter(telegramBot, sessionService, uid));
+                linkHandler.applyCode(uid, code, Platform.TELEGRAM, externalUserId, messageSender);
                 sessionService.updateSessionState(uid, BotState.MAIN_MENU);
             }
             @Override public void handleLinkKeepTelegram(Long uid, String code) {
-                linkHandler.resolveConflictKeepTelegram(uid, code, Platform.TELEGRAM, externalUserId,
-                        new TelegramMessageSenderAdapter(telegramBot, sessionService, uid));
+                linkHandler.resolveConflictKeepTelegram(uid, code, Platform.TELEGRAM, externalUserId, messageSender);
             }
             @Override public void handleLinkKeepVk(Long uid, String code) {
-                linkHandler.resolveConflictKeepVk(uid, code, Platform.TELEGRAM, externalUserId,
-                        new TelegramMessageSenderAdapter(telegramBot, sessionService, uid));
+                linkHandler.resolveConflictKeepVk(uid, code, Platform.TELEGRAM, externalUserId, messageSender);
             }
             @Override public void handleLinkMerge(Long uid, String code) {
-                linkHandler.resolveConflictMerge(uid, code, Platform.TELEGRAM, externalUserId,
-                        new TelegramMessageSenderAdapter(telegramBot, sessionService, uid));
+                linkHandler.resolveConflictMerge(uid, code, Platform.TELEGRAM, externalUserId, messageSender);
             }
             @Override public void handleLinkMergeSettingsTg(Long uid, String code) {
-                linkHandler.finalizeMergeWithTelegramSettings(uid, code, Platform.TELEGRAM, externalUserId,
-                        new TelegramMessageSenderAdapter(telegramBot, sessionService, uid));
+                linkHandler.finalizeMergeWithTelegramSettings(uid, code, Platform.TELEGRAM, externalUserId, messageSender);
             }
             @Override public void handleLinkMergeSettingsVk(Long uid, String code) {
-                linkHandler.finalizeMergeWithVkSettings(uid, code, Platform.TELEGRAM, externalUserId,
-                        new TelegramMessageSenderAdapter(telegramBot, sessionService, uid));
+                linkHandler.finalizeMergeWithVkSettings(uid, code, Platform.TELEGRAM, externalUserId, messageSender);
             }
             @Override public void notifyExpectingFile(Long uid) {
                 TelegramBotHandler.this.sendMessage(uid,
@@ -366,7 +359,7 @@ public class TelegramBotHandler extends BaseHandler {
             String userName = context.getUserName();
             if (userName == null) {
                 try {
-                    var chat = telegramBot.execute(new GetChat(userId)).chat();
+                    var chat = telegramBot.execute(new GetChat(getEffectiveUserId(userId))).chat();
                     userName = chat.firstName();
                     if (userName == null) userName = DEFAULT_USER_NAME;
                     context.setUserName(userName);
@@ -385,7 +378,7 @@ public class TelegramBotHandler extends BaseHandler {
 
             BotKeyboard keyboard = new BotKeyboard().addRow(BotButton.callback(BUTTON_BACK, CALLBACK_STATISTICS_BACK));
 
-            messageSender.sendDocument(userId, pdfBytes, fileName, STATS_PDF_CAPTION, keyboard);
+            messageSender.sendDocument(getEffectiveUserId(userId), pdfBytes, fileName, STATS_PDF_CAPTION, keyboard);
 
             if (messageId != null) {
                 deleteMessage(userId, messageId);

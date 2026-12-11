@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.io.BufferedReader;
@@ -18,14 +19,15 @@ import java.util.concurrent.ThreadLocalRandom;
 
 @Slf4j
 @Component
+@ConditionalOnProperty(name = "vk.bot.enabled", havingValue = "true")
 public class VkHttpClient {
 
     private final String accessToken;
     private final int groupId;
     private final ObjectMapper objectMapper;
 
-    public VkHttpClient(@Value("${vk.bot.token}") String accessToken,
-                        @Value("${vk.bot.group-id}") int groupId,
+    public VkHttpClient(@Value("${vk.bot.token:}") String accessToken,
+                        @Value("${vk.bot.group-id:0}") int groupId,
                         ObjectMapper objectMapper) {
         this.accessToken = accessToken;
         this.groupId = groupId;

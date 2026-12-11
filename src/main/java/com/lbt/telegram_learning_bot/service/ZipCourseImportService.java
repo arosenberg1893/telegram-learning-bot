@@ -44,13 +44,18 @@ public class ZipCourseImportService {
             ZipEntry entry;
             while ((entry = zis.getNextEntry()) != null) {
                 if (!entry.isDirectory()) {
+                    String normalizedName = entry.getName().replace('\\', '/');
+                    if (normalizedName.startsWith("__MACOSX/")) {
+                        zis.closeEntry();
+                        continue;
+                    }
                     ByteArrayOutputStream baos = new ByteArrayOutputStream();
                     byte[] buffer = new byte[8192];
                     int len;
                     while ((len = zis.read(buffer)) != -1) {
                         baos.write(buffer, 0, len);
                     }
-                    files.put(entry.getName(), baos.toByteArray());
+                    files.put(normalizedName, baos.toByteArray());
                 }
                 zis.closeEntry();
             }
@@ -130,31 +135,14 @@ public class ZipCourseImportService {
                     if (sec1 != sec2) return Integer.compare(sec1, sec2);
                     return Integer.compare(top1, top2);
                 }
-                return 0;
+                return f1.compareTo(f2);
             });
-            // Сортируем файлы тем по числовому номеру (извлекаем из имени файла, например 1.1.json -> номер 1)
-            topicJsonPaths.sort(Comparator.comparingInt(path -> {
-                String fileName = path.substring(path.lastIndexOf('/') + 1);
-                Matcher m = TOPIC_NUMBER_PATTERN.matcher(fileName);
-                if (m.matches()) {
-                    return Integer.parseInt(m.group(1));
-                }
-                return 0;
-            }));
 
             // Для каждого файла темы импортируем тему
             int topicOrder = 0;
             for (String topicPath : topicJsonPaths) {
                 byte[] topicBytes = files.get(topicPath);
                 TopicImportDto topicDto = objectMapper.readValue(topicBytes, TopicImportDto.class);
-
-                // Создаём тему в БД (временно без блоков, но с ID)
-                Topic topic = new Topic();
-                topic.setSection(section);
-                topic.setTitle(topicDto.getTitle());
-                topic.setDescription(topicDto.getDescription());
-                topic.setOrderIndex(topicOrder++);
-                topic = topicRepository.save(topic);
 
                 // Проверяем наличие папки с изображениями: имя папки = имя JSON-файла без расширения
                 String topicBaseName = topicPath.substring(topicPath.lastIndexOf('/') + 1);
@@ -168,8 +156,8 @@ public class ZipCourseImportService {
                     }
                 }
 
-                // Импортируем тему с блоками, вопросами и изображениями
-                courseImportService.importTopicWithImages(topicDto, topic, imageFiles);
+                // Импортируем тему с блоками, вопросами и изображениями без лишнего пересоздания
+                courseImportService.createTopicWithImages(topicDto, section, topicOrder++, imageFiles);
             }
             sectionIndex++;
         }

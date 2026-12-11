@@ -24,6 +24,16 @@ public interface UserTestResultRepository extends JpaRepository<UserTestResult, 
     @Query("DELETE FROM UserTestResult utr WHERE utr.userId = :userId")
     void deleteByUserId(@Param("userId") Long userId);
 
+    @Modifying
+    @Transactional
+    @Query("DELETE FROM UserTestResult utr WHERE utr.testType = :testType AND utr.testId = :testId")
+    void deleteByTestTypeAndTestId(@Param("testType") String testType, @Param("testId") Long testId);
+
+    @Modifying
+    @Transactional
+    @Query("DELETE FROM UserTestResult utr WHERE utr.testType = :testType AND utr.testId IN :testIds")
+    void deleteByTestTypeAndTestIdIn(@Param("testType") String testType, @Param("testIds") List<Long> testIds);
+
     /**
      * Объединяет записи результатов тестов: копирует из slave в master,
      * при конфликте (user_id, test_type, test_id) суммирует correct_count и wrong_count,

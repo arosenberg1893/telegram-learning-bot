@@ -220,10 +220,16 @@ public class CourseNavigationHandler extends BaseHandler {
         clearMediaMessages(userId);
         UserContext context = sessionService.getCurrentContext(userId);
         context.setCurrentCourseId(courseId);
+        context.setPreviousCoursesPage(context.getCurrentPage());
         context.setCurrentPage(0);
         BotState prevState = sessionService.getCurrentState(userId);
         context.setPreviousMenuState(prevState.name());
-        context.setCoursesListSource(prevState.name());
+        String source = switch (prevState) {
+            case MY_COURSES -> SOURCE_MY_COURSES;
+            case SEARCH_COURSES -> SOURCE_SEARCH;
+            default -> SOURCE_ALL_COURSES;
+        };
+        context.setCoursesListSource(source);
         sessionService.updateSession(userId, BotState.COURSE_SECTIONS, context);
         showCourseSections(userId, messageId, courseId, 0, pageSize);
     }

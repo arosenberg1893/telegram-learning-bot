@@ -2,6 +2,7 @@ package com.lbt.telegram_learning_bot.service;
 
 import com.lbt.telegram_learning_bot.entity.LinkCode;
 import com.lbt.telegram_learning_bot.entity.LinkedAccount;
+import com.lbt.telegram_learning_bot.entity.UserSettings;
 import com.lbt.telegram_learning_bot.platform.Platform;
 import com.lbt.telegram_learning_bot.repository.*;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +34,7 @@ public class AccountLinkService {
     private final UserSessionRepository userSessionRepository;
     private final UserSettingsRepository userSettingsRepository;
     private final UserLockService userLockService;
+    private final UserSessionService userSessionService;
 
     // ================== Основные публичные методы ==================
 
@@ -127,48 +129,38 @@ public class AccountLinkService {
     // ================== Методы разрешения конфликта (три варианта) ==================
 
     /**
-     * Сохранить прогресс Telegram (receiver), удалить прогресс VK (issuer).
-     * @param receiverInternal внутренний ID получателя (Telegram)
-     * @param code код привязки
-     * @param platform платформа получателя
-     * @param externalUserId внешний ID получателя
+     * Сохранить прогресс Telegram (независимо от того, кто выпустил код и кто его применил).
      */
     @Transactional
     public void resolveConflictKeepTelegram(Long receiverInternal, String code,
                                             Platform platform, Long externalUserId) {
-        Optional<LinkCode> codeOpt = linkCodeRepository.findByCodeAndUsedFalse(code.toUpperCase().trim());
-        if (codeOpt.isEmpty()) {
-            log.warn("resolveConflictKeepTelegram: code not found or already used: {}", code);
-            return;
-        }
-        LinkCode linkCode = codeOpt.get();
-        Long issuerInternal = linkCode.getIssuerInternalUserId();
-        // receiverInternal - Telegram, issuerInternal - VK
-        // Сохраняем receiver (Telegram), удаляем issuer (VK)
-        mergeAccounts(receiverInternal, issuerInternal, linkCode, platform, externalUserId);
-        log.info("Conflict resolved: kept Telegram user {}, discarded VK user {}", receiverInternal, issuerInternal);
+        resolveConflictKeepPlatform(receiverInternal, code, platform, externalUserId, Platform.TELEGRAM);
     }
 
     /**
-     * Сохранить прогресс VK (issuer), удалить прогресс Telegram (receiver).
-     * @param receiverInternal внутренний ID получателя (Telegram) – будет удалён
-     * @param code код привязки
-     * @param platform платформа получателя
-     * @param externalUserId внешний ID получателя
+     * Сохранить прогресс VK (независимо от того, кто выпустил код и кто его применил).
      */
     @Transactional
     public void resolveConflictKeepVk(Long receiverInternal, String code,
                                       Platform platform, Long externalUserId) {
+        resolveConflictKeepPlatform(receiverInternal, code, platform, externalUserId, Platform.VK);
+    }
+
+    private void resolveConflictKeepPlatform(Long receiverInternal, String code,
+                                             Platform receiverPlatform, Long externalUserId,
+                                             Platform platformToKeep) {
         Optional<LinkCode> codeOpt = linkCodeRepository.findByCodeAndUsedFalse(code.toUpperCase().trim());
         if (codeOpt.isEmpty()) {
-            log.warn("resolveConflictKeepVk: code not found or already used: {}", code);
+            log.warn("resolveConflictKeepPlatform({}): code not found or already used: {}", platformToKeep, code);
             return;
         }
         LinkCode linkCode = codeOpt.get();
         Long issuerInternal = linkCode.getIssuerInternalUserId();
-        // Сохраняем issuer (VK), удаляем receiver (Telegram)
-        mergeAccounts(issuerInternal, receiverInternal, linkCode, platform, externalUserId);
-        log.info("Conflict resolved: kept VK user {}, discarded Telegram user {}", issuerInternal, receiverInternal);
+        boolean keepReceiver = (receiverPlatform == platformToKeep);
+        Long master = keepReceiver ? receiverInternal : issuerInternal;
+        Long slave = keepReceiver ? issuerInternal : receiverInternal;
+        mergeAccounts(master, slave, linkCode, receiverPlatform, externalUserId);
+        log.info("Conflict resolved: kept {} user {}, discarded user {}", platformToKeep, master, slave);
     }
 
     /**
@@ -207,10 +199,16 @@ public class AccountLinkService {
 
     private void mergeAccounts(Long masterInternal, Long slaveInternal,
                                LinkCode linkCode, Platform receiverPlatform, Long receiverExternal) {
-        Object masterLock = userLockService.getLock(masterInternal);
-        Object slaveLock = userLockService.getLock(slaveInternal);
-        synchronized (masterLock) {
-            synchronized (slaveLock) {
+        if (masterInternal.equals(slaveInternal)) {
+            log.warn("mergeAccounts called with identical master and slave IDs: {}", masterInternal);
+            return;
+        }
+        Long firstLockId = Math.min(masterInternal, slaveInternal);
+        Long secondLockId = Math.max(masterInternal, slaveInternal);
+        Object firstLock = userLockService.getLock(firstLockId);
+        Object secondLock = userLockService.getLock(secondLockId);
+        synchronized (firstLock) {
+            synchronized (secondLock) {
                 log.info("Merging accounts: master={}, slave={}", masterInternal, slaveInternal);
 
                 // 1. Переносим прогресс (user_progress)
@@ -225,10 +223,12 @@ public class AccountLinkService {
                 // 4. Переносим результаты тестов (user_test_result) – суммируем correct/wrong, берём max updated_at
                 userTestResultRepository.mergeUserTestResults(slaveInternal, masterInternal);
 
-                // 5. Удаляем сессии обоих пользователей (чтобы при следующем обращении создать чистые)
+                // 5. Удаляем сессии обоих пользователей из БД и из кэша
                 userSessionRepository.deleteById(masterInternal);
                 userSessionRepository.deleteById(slaveInternal);
-                log.info("Deleted sessions for master {} and slave {}", masterInternal, slaveInternal);
+                userSessionService.evictFromCache(masterInternal);
+                userSessionService.evictFromCache(slaveInternal);
+                log.info("Deleted sessions and evicted cache for master {} and slave {}", masterInternal, slaveInternal);
 
                 // 6. Перепривязываем все LinkedAccount с slaveInternal на masterInternal
                 List<LinkedAccount> slaveAccounts = linkedAccountRepository.findByInternalUserId(slaveInternal);
@@ -263,9 +263,20 @@ public class AccountLinkService {
     }
 
     private void copySettings(Long fromUserId, Long toUserId) {
-        userSettingsRepository.findById(fromUserId).ifPresent(settings -> {
-            settings.setUserId(toUserId);
-            userSettingsRepository.save(settings);
+        if (fromUserId.equals(toUserId)) return;
+        userSettingsRepository.findById(fromUserId).ifPresent(src -> {
+            UserSettings target = userSettingsRepository.findById(toUserId)
+                    .orElseGet(() -> {
+                        UserSettings s = new UserSettings();
+                        s.setUserId(toUserId);
+                        return s;
+                    });
+            target.setShuffleOptions(src.getShuffleOptions());
+            target.setPageSize(src.getPageSize());
+            target.setTestQuestionsPerBlock(src.getTestQuestionsPerBlock());
+            target.setShowExplanations(src.getShowExplanations());
+            target.setIncludeQuestionsInPdf(src.getIncludeQuestionsInPdf());
+            userSettingsRepository.save(target);
         });
     }
 

@@ -28,6 +28,9 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
     List<Object[]> countQuestionsByCourseIdsRaw(@Param("courseIds") List<Long> courseIds);
 
     default Map<Long, Long> countQuestionsByCourseIds(List<Long> courseIds) {
+        if (courseIds == null || courseIds.isEmpty()) {
+            return java.util.Collections.emptyMap();
+        }
         return countQuestionsByCourseIdsRaw(courseIds).stream()
                 .collect(Collectors.toMap(arr -> (Long) arr[0], arr -> (Long) arr[1]));
     }

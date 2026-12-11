@@ -80,7 +80,7 @@ JAVA_BIN="$(command -v java)"
 JAVA_MAJOR=$(get_java_major "$JAVA_BIN")
 if [ -n "$JAVA_MAJOR" ] && [ "$JAVA_MAJOR" -lt 21 ]; then
     FOUND_JDK21=""
-    for jvm_dir in /usr/lib/jvm/java-21* /usr/lib/jvm/temurin-21* /usr/lib/jvm/*21* /usr/lib/jvm/java-22* /usr/lib/jvm/java-23*; do
+    for jvm_dir in /usr/lib/jvm/java-21* /usr/lib/jvm/temurin-21* /usr/lib/jvm/*21* /usr/lib/jvm/java-22* /usr/lib/jvm/java-23* /usr/lib/jvm/java-24* /usr/lib/jvm/java-25*; do
         if [ -x "$jvm_dir/bin/java" ] && [ -x "$jvm_dir/bin/javac" ]; then
             FOUND_JDK21="$jvm_dir"
             break

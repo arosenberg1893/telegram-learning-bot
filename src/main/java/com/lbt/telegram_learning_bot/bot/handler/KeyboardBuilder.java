@@ -38,7 +38,8 @@ public class KeyboardBuilder {
                 : Collections.emptyMap();
 
         BotKeyboard keyboard = new BotKeyboard();
-        int index = result.getCurrentPage() * result.getItems().size();
+        int pageSize = result.getPageSize() > 0 ? result.getPageSize() : result.getItems().size();
+        int index = result.getCurrentPage() * pageSize;
         for (Course course : result.getItems()) {
             String courseEmoji = courseStatuses.getOrDefault(course.getId(), EMOJI_NOT_STARTED);
             String title = courseEmoji + " " + (++index) + ". " + course.getTitle();
@@ -149,7 +150,7 @@ public class KeyboardBuilder {
                 keyboard.addRow(BotButton.callback(BUTTON_TO_QUESTIONS, CALLBACK_NEXT_QUESTION));
             } else {
                 if (isLastBlock) {
-                    keyboard.addRow(BotButton.callback(BUTTON_FINISH_TOPIC, CALLBACK_BACK_TO_SECTIONS));
+                    keyboard.addRow(BotButton.callback(BUTTON_FINISH_TOPIC, CALLBACK_BACK_TO_TOPICS));
                 } else {
                     keyboard.addRow(BotButton.callback(BUTTON_NEXT_BLOCK, CALLBACK_NEXT_BLOCK));
                 }

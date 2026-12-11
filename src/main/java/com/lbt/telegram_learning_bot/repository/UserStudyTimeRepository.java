@@ -28,6 +28,16 @@ public interface UserStudyTimeRepository extends JpaRepository<UserStudyTime, Lo
 
     @Modifying
     @Transactional
+    @Query("DELETE FROM UserStudyTime ust WHERE ust.topic.id = :topicId")
+    void deleteByTopicId(@Param("topicId") Long topicId);
+
+    @Modifying
+    @Transactional
+    @Query("DELETE FROM UserStudyTime ust WHERE ust.topic.id IN (SELECT t.id FROM Topic t WHERE t.section.id = :sectionId)")
+    void deleteBySectionId(@Param("sectionId") Long sectionId);
+
+    @Modifying
+    @Transactional
     @Query("DELETE FROM UserStudyTime ust WHERE ust.topic.id IN (SELECT t.id FROM Topic t WHERE t.section.course.id = :courseId)")
     void deleteByCourseId(@Param("courseId") Long courseId);
 

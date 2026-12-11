@@ -33,7 +33,7 @@ export default function App() {
     flywayEnabled: 'false',
     vkEnabled: 'false',
     vkToken: '',
-    vkGroupId: '',
+    vkGroupId: '0',
     serverPort: '8080',
   });
 

@@ -265,6 +265,11 @@ public class AdminCourseHandler extends BaseHandler {
      */
     public void handleDocument(Long userId, Object fileReference,
                                AdminDatabaseHandler dbHandler) {
+        if (!isAdmin(userId)) {
+            log.warn("Non-admin user {} attempted to upload a document", userId);
+            sendMessage(userId, MSG_UNEXPECTED_FILE, createBackToMainKeyboard());
+            return;
+        }
         try {
             byte[] fileContent = fileDownloader.downloadFile(fileReference);
             BotState currentState = sessionService.getCurrentState(userId);
@@ -296,6 +301,7 @@ public class AdminCourseHandler extends BaseHandler {
     // ================== Загрузка изображений ==================
 
     public void handleImageUpload(Long userId, Object fileReference) {
+        if (!isAdmin(userId)) return;
         if (sessionService.getCurrentState(userId) != BotState.AWAITING_IMAGE) return;
         if (fileReference == null) {
             sendMessage(userId, "Загрузка изображений через VK не поддерживается.", createCancelKeyboard());
@@ -359,8 +365,10 @@ public class AdminCourseHandler extends BaseHandler {
             Long sectionId = sessionService.getCurrentContext(userId).getEditingSectionId();
             if (sectionId != null) {
                 showEditTopicsPage(userId, null, sectionId, 0, ADMIN_DEFAULT_PAGE_SIZE);
+                sessionService.updateSessionState(userId, BotState.EDIT_SECTION_CHOOSE_TOPIC);
             } else {
                 sendMainMenu(userId, null);
+                sessionService.updateSessionState(userId, BotState.MAIN_MENU);
             }
             return;
         }
@@ -380,8 +388,10 @@ public class AdminCourseHandler extends BaseHandler {
             Long sectionId = context.getEditingSectionId();
             if (sectionId != null) {
                 showEditTopicsPage(userId, null, sectionId, 0, ADMIN_DEFAULT_PAGE_SIZE);
+                sessionService.updateSessionState(userId, BotState.EDIT_SECTION_CHOOSE_TOPIC);
             } else {
                 sendMainMenu(userId, null);
+                sessionService.updateSessionState(userId, BotState.MAIN_MENU);
             }
             return;
         }
@@ -405,7 +415,9 @@ public class AdminCourseHandler extends BaseHandler {
             sendMessage(userId, "📭 В этом курсе нет разделов.", createBackToMainKeyboard());
             return;
         }
-        String text = String.format(FORMAT_SECTIONS_HEADER, page + 1, result.getTotalPages());
+        String courseTitle = navigationService.getCourseTitle(courseId);
+        String text = String.format(FORMAT_EDIT_SECTIONS_HEADER,
+                courseTitle, page + 1, result.getTotalPages(), result.getTotalItems());
         BotKeyboard keyboard = keyboardBuilder.buildSectionsKeyboardForAdminBot(
                 result, courseId, CALLBACK_SELECT_SECTION_FOR_EDIT, CALLBACK_EDIT_COURSE);
         if (messageId != null) {
@@ -425,7 +437,9 @@ public class AdminCourseHandler extends BaseHandler {
             sendMessage(userId, "📭 В этом разделе нет тем.", createBackToMainKeyboard());
             return;
         }
-        String text = String.format(FORMAT_TOPICS_HEADER, page + 1, result.getTotalPages());
+        String sectionTitle = navigationService.getSectionTitle(sectionId);
+        String text = String.format(FORMAT_EDIT_TOPICS_HEADER,
+                sectionTitle, page + 1, result.getTotalPages(), result.getTotalItems());
         BotKeyboard keyboard = keyboardBuilder.buildTopicsKeyboardForAdminBot(
                 result, sectionId, CALLBACK_SELECT_TOPIC_FOR_EDIT, CALLBACK_ADMIN_BACK_TO_SECTIONS);
         if (messageId != null) {

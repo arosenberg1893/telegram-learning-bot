@@ -72,6 +72,7 @@ public class NavigationService {
 
     public long getStudySecondsForCourse(Long userId, Long courseId) {
         List<Long> topicIds = getAllTopicIdsForCourse(courseId);
+        if (topicIds.isEmpty()) return 0L;
         return userStudyTimeRepository.findByUserIdAndTopicIdIn(userId, topicIds)
                 .stream().mapToLong(UserStudyTime::getTotalSeconds).sum();
     }
@@ -79,6 +80,7 @@ public class NavigationService {
     public long getStudySecondsForSection(Long userId, Long sectionId) {
         List<Long> topicIds = topicRepository.findBySectionIdOrderByOrderIndexAsc(sectionId)
                 .stream().map(Topic::getId).toList();
+        if (topicIds.isEmpty()) return 0L;
         return userStudyTimeRepository.findByUserIdAndTopicIdIn(userId, topicIds)
                 .stream().mapToLong(UserStudyTime::getTotalSeconds).sum();
     }
@@ -642,9 +644,27 @@ public class NavigationService {
         Map<Long, Long> answeredMap = userProgressRepository
                 .countDistinctAnsweredQuestionsByUserAndCourses(userId, courseIds)
                 .stream().collect(Collectors.toMap(arr -> (Long) arr[0], arr -> (Long) arr[1]));
-        Map<Long, Long> correctMap = userProgressRepository
-                .countCorrectLearningAnswersByUserAndCourses(userId, courseIds)
-                .stream().collect(Collectors.toMap(arr -> (Long) arr[0], arr -> (Long) arr[1]));
+
+        // Берём только последний ответ в режиме обучения по каждому вопросу каждого курса
+        record Attempt(boolean correct, Instant completedAt) {}
+        Map<Long, Map<Long, Attempt>> latestByCourseAndQuestion = new HashMap<>();
+        for (Object[] row : userProgressRepository.findLearningAnswersByUserAndCourses(userId, courseIds)) {
+            Long cId = (Long) row[0];
+            Long qId = (Long) row[1];
+            boolean isCorrect = Boolean.TRUE.equals(row[2]);
+            Instant at = row[3] != null ? (Instant) row[3] : Instant.EPOCH;
+            latestByCourseAndQuestion
+                    .computeIfAbsent(cId, k -> new HashMap<>())
+                    .merge(qId, new Attempt(isCorrect, at),
+                            (existing, newer) -> newer.completedAt().isAfter(existing.completedAt()) ? newer : existing);
+        }
+
+        Map<Long, Long> correctMap = new HashMap<>();
+        for (Map.Entry<Long, Map<Long, Attempt>> entry : latestByCourseAndQuestion.entrySet()) {
+            long correctCount = entry.getValue().values().stream().filter(Attempt::correct).count();
+            correctMap.put(entry.getKey(), correctCount);
+        }
+
         Map<Long, String> testStatusMap = getCourseTestStatusesForUser(userId, courseIds);
 
         Map<Long, String> result = new HashMap<>();
@@ -660,7 +680,7 @@ public class NavigationService {
 
             if (answered == 0 && EMOJI_NOT_STARTED.equals(testStatus)) {
                 result.put(courseId, EMOJI_NOT_STARTED);
-            } else if (answered == total && correct == total && EMOJI_COMPLETED.equals(testStatus)) {
+            } else if (answered >= total && correct >= total && EMOJI_COMPLETED.equals(testStatus)) {
                 result.put(courseId, EMOJI_COMPLETED);
             } else {
                 result.put(courseId, EMOJI_IN_PROGRESS);
