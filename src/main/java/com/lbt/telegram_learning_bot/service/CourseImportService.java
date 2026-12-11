@@ -207,7 +207,7 @@ public class CourseImportService {
         List<Map.Entry<String, byte[]>> sortedImages = null;
         if (imageFiles != null && !imageFiles.isEmpty()) {
             sortedImages = new ArrayList<>(imageFiles.entrySet());
-            sortedImages.sort(Map.Entry.comparingByKey());
+            sortedImages.sort((a, b) -> compareNatural(a.getKey(), b.getKey()));
         }
 
         // ── Шаг 1: создаём и сохраняем все блоки одним batch ──────────────────
@@ -570,5 +570,34 @@ public class CourseImportService {
         course.setTitle(dto.getTitle());
         course.setDescription(dto.getDescription());
         return courseRepository.save(course);
+    }
+
+    static int compareNatural(String a, String b) {
+        int i = 0, j = 0;
+        int lenA = a.length(), lenB = b.length();
+        while (i < lenA && j < lenB) {
+            char ca = a.charAt(i);
+            char cb = b.charAt(j);
+            if (Character.isDigit(ca) && Character.isDigit(cb)) {
+                while (i < lenA && a.charAt(i) == '0') i++;
+                while (j < lenB && b.charAt(j) == '0') j++;
+                int startA = i, startB = j;
+                while (i < lenA && Character.isDigit(a.charAt(i))) i++;
+                while (j < lenB && Character.isDigit(b.charAt(j))) j++;
+                int numLenA = i - startA;
+                int numLenB = j - startB;
+                if (numLenA != numLenB) return Integer.compare(numLenA, numLenB);
+                for (int k = 0; k < numLenA; k++) {
+                    if (a.charAt(startA + k) != b.charAt(startB + k)) {
+                        return Character.compare(a.charAt(startA + k), b.charAt(startB + k));
+                    }
+                }
+            } else {
+                if (ca != cb) return Character.compare(ca, cb);
+                i++;
+                j++;
+            }
+        }
+        return Integer.compare(lenA - i, lenB - j);
     }
 }

@@ -193,4 +193,40 @@ class AdminCourseHandlerTest {
         verify(zipCourseImportService, never()).importCourseFromZip(any());
         verify(sessionService).updateSessionState(1L, BotState.MAIN_MENU);
     }
+
+    @Test
+    @DisplayName("handleRetry корректно повторяет запрос для EDIT_COURSE_NAME_DESC, EDIT_SECTION_NAME_DESC и AWAITING_SECTION_JSON")
+    void handleRetryCoversAllAdminEditStates() {
+        when(sessionService.getCurrentContext(1L)).thenReturn(new UserContext());
+        when(maintenanceModeService.isMaintenance()).thenReturn(false);
+
+        when(sessionService.getCurrentState(1L)).thenReturn(BotState.EDIT_COURSE_NAME_DESC);
+        handler.handleRetry(1L, 10);
+        verify(messageSender).editMenu(eq(1L), eq(10), eq(MSG_SEND_JSON_COURSE_NAME_DESC), any());
+
+        when(sessionService.getCurrentState(1L)).thenReturn(BotState.EDIT_SECTION_NAME_DESC);
+        handler.handleRetry(1L, 11);
+        verify(messageSender).editMenu(eq(1L), eq(11), eq(MSG_SEND_JSON_SECTION_NAME_DESC), any());
+
+        when(sessionService.getCurrentState(1L)).thenReturn(BotState.AWAITING_SECTION_JSON);
+        handler.handleRetry(1L, 12);
+        verify(messageSender).editMenu(eq(1L), eq(12), eq(MSG_SEND_JSON_SECTION), any());
+    }
+
+    @Test
+    @DisplayName("AdminDatabaseHandler.performBackupNow не падает при exception с null message и null messageId")
+    void adminDatabaseHandlerHandlesNullExceptionMessageAndNullMessageId() throws Exception {
+        BackupService backupService = mock(BackupService.class);
+        AdminDatabaseHandler realDbHandler = new AdminDatabaseHandler(
+                messageSender, fileDownloader, sessionService, navigationService,
+                adminUserRepository, userSettingsService, backupService, maintenanceModeService
+        );
+        when(sessionService.getCurrentContext(1L)).thenReturn(new UserContext());
+        when(maintenanceModeService.isMaintenance()).thenReturn(false);
+        when(backupService.createAndUploadBackup()).thenThrow(new NullPointerException());
+
+        assertThatCode(() -> realDbHandler.performBackupNow(1L, null)).doesNotThrowAnyException();
+
+        verify(messageSender).sendMenu(eq(1L), argThat(s -> s.contains("NullPointerException")), any());
+    }
 }

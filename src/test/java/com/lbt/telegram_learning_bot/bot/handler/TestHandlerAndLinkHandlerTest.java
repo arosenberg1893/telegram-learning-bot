@@ -22,6 +22,7 @@ import java.util.Optional;
 
 import static com.lbt.telegram_learning_bot.util.Constants.*;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -185,5 +186,62 @@ class TestHandlerAndLinkHandlerTest {
         linkHandler.finalizeMergeWithVkSettings(200L, "CODE1", Platform.VK, 777L, messageSender);
         verify(accountLinkService).resolveConflictMerge(100L, 200L, 200L, "CODE1", Platform.VK, 777L);
         verify(messageSender).sendMenu(eq(777L), eq(MSG_LINK_SUCCESS), any());
+    }
+
+    @Test
+    @DisplayName("TestHandler.handleNextQuestion/handlePrevQuestion/handleBackToBlockText при устаревшем контексте не падают с IndexOutOfBounds")
+    void navigationInTestHandlerGuardsAgainstEmptyBlockAndQuestionLists() {
+        TestHandler handler = new TestHandler(
+                messageSender, sessionService, navigationService, questionRepository,
+                adminUserRepository, answerOptionRepository, userProgressRepository,
+                userMistakeRepository, userTestResultRepository, courseNavHandler,
+                userSettingsService, maintenanceModeService
+        );
+
+        UserContext staleLearning = new UserContext();
+        staleLearning.setTestMode(false);
+        staleLearning.setCurrentTopicBlockIds(List.of());
+        staleLearning.setCurrentBlockIndex(0);
+        when(sessionService.getCurrentContext(1L)).thenReturn(staleLearning);
+
+        assertThatCode(() -> {
+            handler.handleNextQuestion(1L, 10);
+            handler.handlePrevQuestion(1L, 10);
+            handler.handleBackToBlockText(1L, 10);
+        }).doesNotThrowAnyException();
+
+        verify(messageSender, times(3)).editMenu(eq(1L), eq(10), argThat(s -> s.contains("Сессия устарела")), any());
+
+        UserContext staleTest = new UserContext();
+        staleTest.setTestMode(true);
+        staleTest.setTestQuestionIds(List.of());
+        when(sessionService.getCurrentContext(2L)).thenReturn(staleTest);
+
+        assertThatCode(() -> {
+            handler.handleNextQuestion(2L, 11);
+            handler.handlePrevQuestion(2L, 11);
+        }).doesNotThrowAnyException();
+
+        verify(messageSender, times(2)).editMenu(eq(2L), eq(11), argThat(s -> s.contains("Сессия устарела")), any());
+    }
+
+    @Test
+    @DisplayName("SettingsHandler при messageId == null откатывается к sendMenu без NullPointerException")
+    void settingsHandlerHandlesNullMessageIdWithoutNpe() {
+        SettingsHandler settingsHandler = new SettingsHandler(
+                messageSender, sessionService, navigationService, adminUserRepository,
+                userSettingsService, cleanupService, maintenanceModeService
+        );
+        when(messageSender.getPlatform()).thenReturn(Platform.TELEGRAM);
+        when(sessionService.getCurrentContext(1L)).thenReturn(new UserContext());
+
+        assertThatCode(() -> {
+            settingsHandler.showPageSizeOptions(1L, null);
+            settingsHandler.showQuestionsPerBlockOptions(1L, null);
+            settingsHandler.confirmResetProgress(1L, null);
+        }).doesNotThrowAnyException();
+
+        verify(messageSender, times(3)).sendMenu(eq(1L), anyString(), any(BotKeyboard.class));
+        verify(messageSender, never()).editMenu(anyLong(), anyInt(), anyString(), any());
     }
 }

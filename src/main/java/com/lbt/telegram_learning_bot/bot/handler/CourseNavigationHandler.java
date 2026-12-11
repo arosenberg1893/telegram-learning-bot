@@ -89,6 +89,10 @@ public class CourseNavigationHandler extends BaseHandler {
         UserContext context = sessionService.getCurrentContext(userId);
         int currentIdx = context.getCurrentBlockIndex();
         List<Long> blockIds = context.getCurrentTopicBlockIds();
+        if (blockIds == null || blockIds.isEmpty() || currentIdx < 0 || currentIdx >= blockIds.size()) {
+            handleBackToTopics(userId, messageId, userSettingsService.getSettings(userId).getPageSize());
+            return;
+        }
 
         if (currentIdx < blockIds.size() - 1) {
             Long nextBlockId = blockIds.get(currentIdx + 1);
@@ -121,9 +125,10 @@ public class CourseNavigationHandler extends BaseHandler {
     public void handlePrevBlock(Long userId, Integer messageId) {
         UserContext context = sessionService.getCurrentContext(userId);
         int currentIdx = context.getCurrentBlockIndex();
+        List<Long> blockIds = context.getCurrentTopicBlockIds();
 
-        if (currentIdx > 0) {
-            Long prevBlockId = context.getCurrentTopicBlockIds().get(currentIdx - 1);
+        if (blockIds != null && !blockIds.isEmpty() && currentIdx > 0 && currentIdx <= blockIds.size()) {
+            Long prevBlockId = blockIds.get(currentIdx - 1);
             List<Question> questions = navigationService.getQuestionsForBlock(prevBlockId);
             context.setCurrentBlockQuestionIds(questions.stream().map(Question::getId).toList());
             context.setCurrentBlockIndex(currentIdx - 1);
@@ -377,7 +382,7 @@ public class CourseNavigationHandler extends BaseHandler {
             BotKeyboard returnKeyboard = createReturnKeyboard(returnCallbackData);
 
             if (messageSender.getPlatform() == Platform.TELEGRAM) {
-                messageSender.sendDocument(userId, pdfData, fileName, null, returnKeyboard);
+                messageSender.sendDocument(getEffectiveUserId(userId), pdfData, fileName, null, returnKeyboard);
             } else {
                 String publicLink = cloudStorageFacade.uploadWithFallback(pdfData, fileName);
                 String linkMessage = String.format(MSG_PDF_READY, publicLink);

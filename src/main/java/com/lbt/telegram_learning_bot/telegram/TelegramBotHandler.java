@@ -175,10 +175,11 @@ public class TelegramBotHandler extends BaseHandler {
     }
 
     private void handleMessage(Message message) {
+        if (message.from() == null) return;
         Long externalUserId = message.from().id();
         Long userId = accountLinkService.resolveInternalUserId(Platform.TELEGRAM, externalUserId);
-        updatePlatformUserId(userId, externalUserId);
         synchronized (userLockService.getLock(userId)) {
+            updatePlatformUserId(userId, externalUserId);
             if (!rateLimiterService.isAllowed(userId)) {
                 sendMessage(userId, TOO_MANY_REQUEST);
                 return;
@@ -231,10 +232,11 @@ public class TelegramBotHandler extends BaseHandler {
     }
 
     private void handleCallback(CallbackQuery callbackQuery) {
+        if (callbackQuery.from() == null) return;
         Long externalUserId = callbackQuery.from().id();
         Long userId = accountLinkService.resolveInternalUserId(Platform.TELEGRAM, externalUserId);
-        updatePlatformUserId(userId, externalUserId);
         synchronized (userLockService.getLock(userId)) {
+            updatePlatformUserId(userId, externalUserId);
             if (!rateLimiterService.isAllowed(userId)) {
                 try {
                     telegramBot.execute(new AnswerCallbackQuery(callbackQuery.id())
@@ -246,7 +248,7 @@ public class TelegramBotHandler extends BaseHandler {
                 return;
             }
             String data = callbackQuery.data();
-            Integer messageId = callbackQuery.message().messageId();
+            Integer messageId = callbackQuery.message() != null ? callbackQuery.message().messageId() : null;
             log.debug("Callback from user {}: {}", userId, data);
 
             dispatcher.dispatchCallback(userId, messageId, data, Platform.TELEGRAM,

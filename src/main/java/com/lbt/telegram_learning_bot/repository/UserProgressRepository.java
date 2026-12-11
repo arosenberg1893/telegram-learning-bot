@@ -36,7 +36,7 @@ public interface UserProgressRepository extends JpaRepository<UserProgress, Long
     @Query("SELECT COUNT(DISTINCT p.question.id) FROM UserProgress p WHERE p.userId = :userId AND p.course.id = :courseId AND p.question IS NOT NULL")
     long countDistinctAnsweredQuestionsByUserAndCourse(@Param("userId") Long userId, @Param("courseId") Long courseId);
 
-    @Query("SELECT p.course FROM UserProgress p WHERE p.userId = :userId GROUP BY p.course ORDER BY MAX(p.lastAccessedAt) DESC")
+    @Query("SELECT p.course FROM UserProgress p WHERE p.userId = :userId GROUP BY p.course ORDER BY MAX(p.lastAccessedAt) DESC NULLS LAST")
     List<Course> findCoursesWithProgressOrderByLastAccessed(@Param("userId") Long userId);
 
     @Query("SELECT p.course.id, COUNT(p), SUM(CASE WHEN p.answerResult = false THEN 1 ELSE 0 END) FROM UserProgress p WHERE p.userId = :userId AND p.question IS NOT NULL GROUP BY p.course.id")
@@ -110,7 +110,7 @@ public interface UserProgressRepository extends JpaRepository<UserProgress, Long
     @Query("SELECT p.course.id, p.course.title, COUNT(p), SUM(CASE WHEN p.answerResult = false THEN 1 ELSE 0 END) FROM UserProgress p WHERE p.userId = :userId AND p.question IS NOT NULL GROUP BY p.course.id, p.course.title")
     List<Object[]> getQuestionStatsByUserWithTitle(@Param("userId") Long userId);
 
-    @Query("SELECT p.course FROM UserProgress p WHERE p.userId = :userId GROUP BY p.course ORDER BY MAX(p.lastAccessedAt) DESC")
+    @Query("SELECT p.course FROM UserProgress p WHERE p.userId = :userId GROUP BY p.course ORDER BY MAX(p.lastAccessedAt) DESC NULLS LAST")
     Page<Course> findCoursesWithProgressOrderByLastAccessed(@Param("userId") Long userId, Pageable pageable);
 
     @Query("SELECT p.course.id, p.question.id, p.answerResult, p.completedAt FROM UserProgress p " +

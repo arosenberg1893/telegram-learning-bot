@@ -4,9 +4,11 @@ import com.lbt.telegram_learning_bot.bot.BotState;
 import com.lbt.telegram_learning_bot.bot.UserContext;
 import com.lbt.telegram_learning_bot.entity.Block;
 import com.lbt.telegram_learning_bot.entity.Course;
+import com.lbt.telegram_learning_bot.entity.UserSettings;
 import com.lbt.telegram_learning_bot.platform.BotButton;
 import com.lbt.telegram_learning_bot.platform.BotKeyboard;
 import com.lbt.telegram_learning_bot.platform.MessageSender;
+import com.lbt.telegram_learning_bot.platform.Platform;
 import com.lbt.telegram_learning_bot.repository.AdminUserRepository;
 import com.lbt.telegram_learning_bot.service.*;
 import com.lbt.telegram_learning_bot.service.cloud.CloudStorageFacade;
@@ -22,6 +24,7 @@ import java.util.Optional;
 
 import static com.lbt.telegram_learning_bot.util.Constants.*;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -124,5 +127,67 @@ class CourseNavigationAndKeyboardTest {
         verify(navigationService).getMyCoursesPage(1L, 2, 5);
         verify(navigationService).updateCourseLastAccessedOnExit(1L, 99L);
         verify(navigationService).getLastAccessedTime(1L, 99L);
+    }
+
+    @Test
+    @DisplayName("handleExportCourse в Telegram отправляет PDF на currentPlatformUserId при связанном аккаунте")
+    void exportCourseUsesEffectivePlatformUserIdInTelegram() throws Exception {
+        KeyboardBuilder builder = new KeyboardBuilder(navigationService);
+        CourseNavigationHandler handler = new CourseNavigationHandler(
+                messageSender, sessionService, navigationService, adminUserRepository,
+                builder, userSettingsService, materialPdfGenerator,
+                cloudStorageFacade, maintenanceModeService
+        );
+
+        // Внутренний ID от VK (-123), но текущий чат пользователя в Telegram (999)
+        UserContext ctx = new UserContext();
+        ctx.setUserName("Иван");
+        ctx.setCurrentPlatformUserId(999L);
+
+        Course course = new Course();
+        course.setId(50L);
+        course.setTitle("Java/Core");
+
+        UserSettings settings = new UserSettings();
+        settings.setIncludeQuestionsInPdf(true);
+
+        when(messageSender.getPlatform()).thenReturn(Platform.TELEGRAM);
+        when(sessionService.getCurrentContext(-123L)).thenReturn(ctx);
+        when(navigationService.getCourseWithContent(50L)).thenReturn(Optional.of(course));
+        when(userSettingsService.getSettings(-123L)).thenReturn(settings);
+        when(materialPdfGenerator.generateCoursePdf(course, "Иван", true)).thenReturn(new byte[]{1, 2, 3});
+
+        handler.handleExportCourse(-123L, 10, "export_course:50:0:all_courses");
+
+        verify(messageSender).sendDocument(eq(999L), any(byte[].class), eq("Java_Core.pdf"), isNull(), any(BotKeyboard.class));
+        verify(messageSender, never()).sendDocument(eq(-123L), any(), anyString(), any(), any());
+    }
+
+    @Test
+    @DisplayName("handleNextBlock и handlePrevBlock не падают при пустом currentTopicBlockIds")
+    void nextAndPrevBlockGuardEmptyBlockList() {
+        KeyboardBuilder builder = new KeyboardBuilder(navigationService);
+        CourseNavigationHandler handler = new CourseNavigationHandler(
+                messageSender, sessionService, navigationService, adminUserRepository,
+                builder, userSettingsService, materialPdfGenerator,
+                cloudStorageFacade, maintenanceModeService
+        );
+
+        UserContext stale = new UserContext();
+        stale.setCurrentTopicBlockIds(List.of());
+        stale.setCurrentBlockIndex(0);
+        stale.setCurrentSectionId(7L);
+
+        when(sessionService.getCurrentContext(1L)).thenReturn(stale);
+        when(userSettingsService.getSettings(1L)).thenReturn(new UserSettings());
+        when(navigationService.getTopicsPage(7L, 0, 5)).thenReturn(PaginationResult.empty(0));
+        when(navigationService.getSectionTitle(7L)).thenReturn("Раздел");
+        when(navigationService.getSectionDescription(7L)).thenReturn("Описание");
+        when(navigationService.getSection(7L)).thenReturn(Optional.empty());
+
+        assertThatCode(() -> {
+            handler.handleNextBlock(1L, 10);
+            handler.handlePrevBlock(1L, 10);
+        }).doesNotThrowAnyException();
     }
 }

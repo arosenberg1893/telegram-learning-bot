@@ -248,11 +248,17 @@ public class AdminCourseHandler extends BaseHandler {
         BotState state = sessionService.getCurrentState(userId);
         switch (state) {
             case AWAITING_COURSE_JSON -> promptCreateCourse(userId, messageId);
+            case EDIT_COURSE_NAME_DESC -> editMessage(userId, messageId, MSG_SEND_JSON_COURSE_NAME_DESC, createCancelKeyboard());
+            case EDIT_SECTION_NAME_DESC -> editMessage(userId, messageId, MSG_SEND_JSON_SECTION_NAME_DESC, createCancelKeyboard());
+            case AWAITING_SECTION_JSON -> editMessage(userId, messageId, MSG_SEND_JSON_SECTION, createAdminCancelKeyboardWithBackToSections());
             case EDIT_TOPIC_JSON -> {
                 editMessage(userId, messageId, MSG_SEND_JSON_TOPIC, createAdminCancelKeyboardWithBackToTopics());
                 sessionService.updateSessionState(userId, BotState.EDIT_TOPIC_JSON);
             }
-            default -> sendMainMenu(userId, messageId);
+            default -> {
+                sendMainMenu(userId, messageId);
+                sessionService.updateSessionState(userId, BotState.MAIN_MENU);
+            }
         }
     }
 
@@ -609,6 +615,11 @@ public class AdminCourseHandler extends BaseHandler {
                     new ByteArrayInputStream(fileContent), SectionImportDto.class);
             UserContext context = sessionService.getCurrentContext(userId);
             Long sectionId = context.getEditingSectionId();
+            if (sectionId == null) {
+                sendMessage(userId, MSG_SECTION_NOT_SELECTED, createBackToMainKeyboard());
+                sessionService.updateSessionState(userId, BotState.MAIN_MENU);
+                return;
+            }
             Section existing = sectionRepository.findById(sectionId)
                     .orElseThrow(() -> new RuntimeException("Section not found"));
             Section updated = courseImportService.importSection(dto, existing);
@@ -635,6 +646,11 @@ public class AdminCourseHandler extends BaseHandler {
                     new ByteArrayInputStream(fileContent), TopicImportDto.class);
             UserContext context = sessionService.getCurrentContext(userId);
             Long topicId = context.getEditingTopicId();
+            if (topicId == null) {
+                sendMessage(userId, "Ошибка: не выбрана тема для редактирования.", createBackToMainKeyboard());
+                sessionService.updateSessionState(userId, BotState.MAIN_MENU);
+                return;
+            }
             Topic existing = topicRepository.findById(topicId)
                     .orElseThrow(() -> new RuntimeException("Topic not found"));
             Topic updated = courseImportService.importTopic(dto, existing);
@@ -665,7 +681,7 @@ public class AdminCourseHandler extends BaseHandler {
             sendMessage(userId, errorMessage, createBackToMainKeyboard());
             return;
         }
-        Integer page = context.getAdminTopicsPage();
+        int page = context.getAdminTopicsPage() != null ? context.getAdminTopicsPage() : 0;
         String backCallback = CALLBACK_ADMIN_BACK_TO_TOPICS + ":" + sectionId + ":" + page;
         BotKeyboard keyboard = new BotKeyboard()
                 .addRow(BotButton.callback(BUTTON_RETRY, CALLBACK_RETRY))

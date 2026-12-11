@@ -62,22 +62,37 @@ public class TelegramMessageSender implements MessageSender {
 
     @Override
     public void editMenu(long userId, int messageId, String text, BotKeyboard keyboard) {
+        InlineKeyboardMarkup markup = toInlineKeyboardMarkup(keyboard);
         var req = new EditMessageText(userId, messageId, text)
                 .parseMode(ParseMode.Markdown);
-        if (keyboard != null) req.replyMarkup(toInlineKeyboardMarkup(keyboard));
+        if (markup != null) req.replyMarkup(markup);
         var resp = bot.execute(req);
         if (!resp.isOk()) {
+            String desc = resp.description() != null ? resp.description() : "";
+            if (desc.contains("message is not modified")) {
+                return;
+            }
             // Telegram не позволяет редактировать сообщения без текста (фото, документы и т.п.)
             // В таком случае удаляем старое и отправляем новое сообщение
-            if (resp.description() != null && resp.description().contains("there is no text in the message")) {
+            if (desc.contains("there is no text in the message")) {
                 log.debug("[TG] editMenu: message {} has no text, deleting and sending new", messageId);
                 bot.execute(new DeleteMessage(userId, messageId));
-                var sendReq = new SendMessage(userId, text)
-                        .parseMode(ParseMode.Markdown);
-                if (keyboard != null) sendReq.replyMarkup(toInlineKeyboardMarkup(keyboard));
-                bot.execute(sendReq);
+                if (keyboard != null) {
+                    sendMenu(userId, text, keyboard);
+                } else {
+                    sendText(userId, text);
+                }
             } else {
-                log.error("[TG] editMenu failed for user {}: {}", userId, resp.description());
+                log.warn("[TG] editMenu with Markdown failed for user {}: {}, retrying as plain text", userId, desc);
+                var plainReq = new EditMessageText(userId, messageId, text);
+                if (markup != null) plainReq.replyMarkup(markup);
+                var plainResp = bot.execute(plainReq);
+                if (!plainResp.isOk()) {
+                    String plainDesc = plainResp.description() != null ? plainResp.description() : "";
+                    if (!plainDesc.contains("message is not modified")) {
+                        log.error("[TG] editMenu (plain) failed for user {}: {}", userId, plainDesc);
+                    }
+                }
             }
         }
     }

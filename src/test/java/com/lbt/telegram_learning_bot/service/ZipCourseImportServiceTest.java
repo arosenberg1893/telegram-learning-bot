@@ -120,6 +120,16 @@ class ZipCourseImportServiceTest {
         );
     }
 
+    @Test
+    @DisplayName("отклоняет ZIP с попыткой path traversal ('..')")
+    void rejectsPathTraversalInZipEntry() throws Exception {
+        byte[] zip = buildZip(Map.of("../evil.json", "{}"));
+
+        assertThatThrownBy(() -> zipService.importCourseFromZip(new ByteArrayInputStream(zip)))
+                .isInstanceOf(InvalidJsonException.class)
+                .hasMessageContaining("Недопустимый путь");
+    }
+
     private byte[] buildZip(Map<String, String> entries) throws Exception {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         try (ZipOutputStream zos = new ZipOutputStream(baos)) {

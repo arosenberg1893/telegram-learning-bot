@@ -249,4 +249,12 @@ class CourseImportServiceTest {
         assertThat(result.get(0).getEntityType()).isEqualTo(ENTITY_BLOCK);
         assertThat(result.get(1).getEntityType()).isEqualTo(ENTITY_QUESTION);
     }
+
+    @Test
+    @DisplayName("compareNatural сортирует 2.png раньше 10.png при привязке изображений")
+    void naturalSortPlacesTwoBeforeTen() {
+        assertThat(CourseImportService.compareNatural("2.png", "10.png")).isLessThan(0);
+        assertThat(CourseImportService.compareNatural("img2.png", "img10.png")).isLessThan(0);
+        assertThat(CourseImportService.compareNatural("01_a.png", "2_b.png")).isLessThan(0);
+    }
 }

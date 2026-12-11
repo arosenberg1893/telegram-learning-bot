@@ -235,7 +235,7 @@ public class TestHandler extends BaseHandler {
             return;
         }
 
-        boolean correct = selected.getIsCorrect();
+        boolean correct = Boolean.TRUE.equals(selected.getIsCorrect());
         updateAfterAnswer(userId, questionId, correct, context);
         boolean isLast = isLastInCurrentMode(context);
 
@@ -363,6 +363,7 @@ public class TestHandler extends BaseHandler {
 
     private String getExplanationForCurrentQuestion(UserContext context) {
         Long questionId = getCurrentQuestionId(context);
+        if (questionId == null) return "";
         return navigationService.getQuestion(questionId)
                 .map(Question::getExplanation)
                 .orElse("");
@@ -370,9 +371,13 @@ public class TestHandler extends BaseHandler {
 
     private Long getCurrentQuestionId(UserContext context) {
         if (context.isTestMode()) {
-            return context.getTestQuestionIds().get(context.getCurrentTestQuestionIndex());
+            List<Long> ids = context.getTestQuestionIds();
+            int idx = context.getCurrentTestQuestionIndex();
+            return (ids != null && idx >= 0 && idx < ids.size()) ? ids.get(idx) : null;
         } else {
-            return context.getCurrentBlockQuestionIds().get(context.getCurrentBlockQuestionIndex());
+            List<Long> ids = context.getCurrentBlockQuestionIds();
+            int idx = context.getCurrentBlockQuestionIndex();
+            return (ids != null && idx >= 0 && idx < ids.size()) ? ids.get(idx) : null;
         }
     }
 
@@ -408,6 +413,10 @@ public class TestHandler extends BaseHandler {
         UserContext context = sessionService.getCurrentContext(userId);
         if (context.isTestMode()) {
             List<Long> questionIds = context.getTestQuestionIds();
+            if (questionIds == null || questionIds.isEmpty()) {
+                sendStaleContextMessage(userId, messageId);
+                return;
+            }
             int currentIdx = context.getCurrentTestQuestionIndex();
             if (currentIdx + 1 < questionIds.size()) {
                 context.setCurrentTestQuestionIndex(currentIdx + 1);
@@ -418,7 +427,13 @@ public class TestHandler extends BaseHandler {
                 showTestSummary(userId, messageId);
             }
         } else {
-            Long currentBlockId = context.getCurrentTopicBlockIds().get(context.getCurrentBlockIndex());
+            List<Long> blockIds = context.getCurrentTopicBlockIds();
+            int blockIdx = context.getCurrentBlockIndex();
+            if (blockIds == null || blockIds.isEmpty() || blockIdx < 0 || blockIdx >= blockIds.size()) {
+                sendStaleContextMessage(userId, messageId);
+                return;
+            }
+            Long currentBlockId = blockIds.get(blockIdx);
             List<Question> questions = navigationService.getQuestionsForBlock(currentBlockId);
             if (context.getCurrentBlockQuestionIndex() == -1) {
                 if (!questions.isEmpty()) {
@@ -447,8 +462,12 @@ public class TestHandler extends BaseHandler {
         UserContext context = sessionService.getCurrentContext(userId);
         if (context.isTestMode()) {
             List<Long> questionIds = context.getTestQuestionIds();
+            if (questionIds == null || questionIds.isEmpty()) {
+                sendStaleContextMessage(userId, messageId);
+                return;
+            }
             int currentIdx = context.getCurrentTestQuestionIndex();
-            if (currentIdx - 1 >= 0) {
+            if (currentIdx - 1 >= 0 && currentIdx - 1 < questionIds.size()) {
                 context.setCurrentTestQuestionIndex(currentIdx - 1);
                 sessionService.updateSessionContext(userId, context);
                 navigationService.getQuestionWithImagesAndOptions(questionIds.get(currentIdx - 1))
@@ -465,13 +484,19 @@ public class TestHandler extends BaseHandler {
                 }
             }
         } else {
-            Long currentBlockId = context.getCurrentTopicBlockIds().get(context.getCurrentBlockIndex());
+            List<Long> blockIds = context.getCurrentTopicBlockIds();
+            int blockIdx = context.getCurrentBlockIndex();
+            if (blockIds == null || blockIds.isEmpty() || blockIdx < 0 || blockIdx >= blockIds.size()) {
+                sendStaleContextMessage(userId, messageId);
+                return;
+            }
+            Long currentBlockId = blockIds.get(blockIdx);
             List<Question> questions = navigationService.getQuestionsForBlock(currentBlockId);
             if (context.getCurrentBlockQuestionIndex() == -1) {
                 courseNavHandler.handlePrevBlock(userId, messageId);
             } else {
                 int prevIdx = context.getCurrentBlockQuestionIndex() - 1;
-                if (prevIdx >= 0) {
+                if (prevIdx >= 0 && prevIdx < questions.size()) {
                     context.setCurrentBlockQuestionIndex(prevIdx);
                     sessionService.updateSessionContext(userId, context);
                     navigationService.getQuestionWithImagesAndOptions(questions.get(prevIdx).getId())
@@ -487,7 +512,13 @@ public class TestHandler extends BaseHandler {
 
     public void handleBackToBlockText(Long userId, Integer messageId) {
         UserContext context = sessionService.getCurrentContext(userId);
-        Long currentBlockId = context.getCurrentTopicBlockIds().get(context.getCurrentBlockIndex());
+        List<Long> blockIds = context.getCurrentTopicBlockIds();
+        int blockIdx = context.getCurrentBlockIndex();
+        if (blockIds == null || blockIds.isEmpty() || blockIdx < 0 || blockIdx >= blockIds.size()) {
+            sendStaleContextMessage(userId, messageId);
+            return;
+        }
+        Long currentBlockId = blockIds.get(blockIdx);
         context.setCurrentBlockQuestionIndex(-1);
         sessionService.updateSessionContext(userId, context);
         courseNavHandler.showBlockContent(userId, messageId, currentBlockId);

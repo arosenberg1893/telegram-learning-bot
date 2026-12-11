@@ -12,6 +12,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -172,6 +174,36 @@ class LearningDataJpaTest {
                 .containsEntry(course.getId(), 1L);
         List<Object[]> rows = userProgressRepository.findLearningAnswersByUserAndCourses(501L, List.of(course.getId()));
         assertThat(rows).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("findCoursesWithProgressOrderByLastAccessed размещает курсы с lastAccessedAt=null в конце (NULLS LAST)")
+    void myCoursesOrderPlacesNullLastAccessedAtLast() {
+        Course courseNullAccess = courseImportService.importCourse(sampleCourse("Без даты"));
+        Course courseRecentAccess = courseImportService.importCourse(sampleCourse("С датой"));
+
+        UserProgress pNull = new UserProgress();
+        pNull.setUserId(601L);
+        pNull.setCourse(courseNullAccess);
+        pNull.setIsPassed(false);
+        pNull.setMode(MODE_LEARNING);
+        pNull.setLastAccessedAt(null);
+        userProgressRepository.save(pNull);
+
+        UserProgress pRecent = new UserProgress();
+        pRecent.setUserId(601L);
+        pRecent.setCourse(courseRecentAccess);
+        pRecent.setIsPassed(false);
+        pRecent.setMode(MODE_LEARNING);
+        pRecent.setLastAccessedAt(Instant.now());
+        userProgressRepository.save(pRecent);
+
+        entityManager.flush();
+        entityManager.clear();
+
+        Page<Course> page = userProgressRepository.findCoursesWithProgressOrderByLastAccessed(601L, PageRequest.of(0, 10));
+        assertThat(page.getContent()).extracting(Course::getId)
+                .containsExactly(courseRecentAccess.getId(), courseNullAccess.getId());
     }
 
     private void seedUserActivity(Long userId, Course course, Section section, Topic topic, Block block, Question question) {

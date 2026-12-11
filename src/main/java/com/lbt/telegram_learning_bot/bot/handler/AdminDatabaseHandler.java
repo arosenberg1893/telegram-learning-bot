@@ -112,8 +112,9 @@ public class AdminDatabaseHandler extends BaseHandler {
                     new BotKeyboard().addRow(BotButton.callback("🔙 Назад в Adm БД", CALLBACK_ADMIN_DB)));
         } catch (Exception e) {
             log.error("Manual backup failed for user {}", userId, e);
-            BackupLogHelper.logManualBackupError(userId, e.getMessage());
-            String errorMsg = e.getMessage()
+            String rawMsg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+            BackupLogHelper.logManualBackupError(userId, rawMsg);
+            String errorMsg = rawMsg
                     .replace("_", "\\_").replace("*", "\\*")
                     .replace("[", "\\[").replace("]", "\\]");
             sendMessage(userId, "❌ Ошибка при создании резервной копии: " + errorMsg,

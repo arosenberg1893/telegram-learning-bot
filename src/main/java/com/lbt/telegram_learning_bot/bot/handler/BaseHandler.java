@@ -86,11 +86,19 @@ public abstract class BaseHandler {
 
     protected void editMessage(Long userId, Integer messageId, String text) {
         if (isMaintenanceBlocked(userId)) return;
+        if (messageId == null) {
+            sendMessage(userId, text);
+            return;
+        }
         messageSender.editMenu(getEffectiveUserId(userId), messageId, text, null);
     }
 
     protected void editMessage(Long userId, Integer messageId, String text, BotKeyboard keyboard) {
         if (isMaintenanceBlocked(userId)) return;
+        if (messageId == null) {
+            sendMessage(userId, text, keyboard);
+            return;
+        }
         messageSender.editMenu(getEffectiveUserId(userId), messageId, text, keyboard);
     }
 

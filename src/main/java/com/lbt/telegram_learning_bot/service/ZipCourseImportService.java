@@ -36,15 +36,21 @@ public class ZipCourseImportService {
     private static final Pattern SECTION_DIR_PATTERN = Pattern.compile("^\\d+$");
     private static final Pattern TOPIC_NUMBER_PATTERN = Pattern.compile("^(\\d+)\\.(\\d+)\\.json$");
 
+    private static final long MAX_UNCOMPRESSED_BYTES = 100L * 1024 * 1024; // 100 МБ
+
     @Transactional
     public Course importCourseFromZip(InputStream zipStream) throws Exception {
-        // 1. Распаковываем ZIP в память
+        // 1. Распаковываем ZIP в память с проверкой path traversal и размера (защита от zip bomb)
         Map<String, byte[]> files = new HashMap<>();
+        long totalBytes = 0;
         try (ZipInputStream zis = new ZipInputStream(zipStream)) {
             ZipEntry entry;
             while ((entry = zis.getNextEntry()) != null) {
                 if (!entry.isDirectory()) {
                     String normalizedName = entry.getName().replace('\\', '/');
+                    if (normalizedName.startsWith("/") || normalizedName.contains("..")) {
+                        throw new InvalidJsonException("Недопустимый путь в ZIP-архиве: " + entry.getName());
+                    }
                     if (normalizedName.startsWith("__MACOSX/")) {
                         zis.closeEntry();
                         continue;
@@ -53,6 +59,10 @@ public class ZipCourseImportService {
                     byte[] buffer = new byte[8192];
                     int len;
                     while ((len = zis.read(buffer)) != -1) {
+                        totalBytes += len;
+                        if (totalBytes > MAX_UNCOMPRESSED_BYTES) {
+                            throw new InvalidJsonException("ZIP-архив превышает допустимый размер в распакованном виде (100 МБ)");
+                        }
                         baos.write(buffer, 0, len);
                     }
                     files.put(normalizedName, baos.toByteArray());
