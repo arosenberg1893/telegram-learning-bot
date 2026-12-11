@@ -72,12 +72,12 @@ public class CourseWebController {
             pageResult = navigationService.getAllCoursesPage(safePage, safeSize);
         }
 
-        List<Long> courseIds = pageResult.items().stream().map(Course::getId).toList();
+        List<Long> courseIds = pageResult.getItems().stream().map(Course::getId).toList();
         Map<Long, String> statusMap = navigationService.getCourseStatusesForUser(userId, courseIds);
         Map<Long, String> testStatusMap = navigationService.getCourseTestStatusesForUser(userId, courseIds);
         Map<Long, Long> questionCounts = courseRepository.countQuestionsByCourseIds(courseIds);
 
-        List<CourseSummaryDto> items = pageResult.items().stream()
+        List<CourseSummaryDto> items = pageResult.getItems().stream()
                 .map(c -> new CourseSummaryDto(
                         c.getId(),
                         c.getTitle(),
@@ -92,9 +92,9 @@ public class CourseWebController {
 
         return Map.of(
                 "items", items,
-                "currentPage", pageResult.currentPage(),
-                "totalPages", pageResult.totalPages(),
-                "totalElements", pageResult.totalElements()
+                "currentPage", pageResult.getCurrentPage(),
+                "totalPages", pageResult.getTotalPages(),
+                "totalElements", pageResult.getTotalItems()
         );
     }
 

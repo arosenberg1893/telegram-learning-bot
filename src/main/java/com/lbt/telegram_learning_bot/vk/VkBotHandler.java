@@ -182,7 +182,7 @@ public class VkBotHandler extends BaseHandler {
             }
 
             if (text.equals("/web")) {
-                String code = accountLinkService.generateLinkCode(internalUserId, Platform.VK);
+                String code = linkHandler.generateWebLoginCode(internalUserId, Platform.VK);
                 sender.sendText(vkUserId, "🌐 Ваш код для входа в веб-кабинет: " + code
                         + "\n\nДействителен 15 минут. Введите его на странице входа.");
                 return;

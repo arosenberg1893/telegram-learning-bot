@@ -36,9 +36,11 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         if (resourcePath.startsWith("api/")) {
                             return null;
                         }
-                        Resource requested = location.createRelative(resourcePath);
-                        if (requested.exists() && requested.isReadable()) {
-                            return requested;
+                        if (!resourcePath.isEmpty() && !"/".equals(resourcePath)) {
+                            Resource requested = location.createRelative(resourcePath);
+                            if (requested.exists() && requested.isReadable() && requested.isFile()) {
+                                return requested;
+                            }
                         }
                         Path distIndex = Path.of("./dist/index.html");
                         if (Files.exists(distIndex)) {

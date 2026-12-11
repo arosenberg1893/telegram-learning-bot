@@ -59,6 +59,10 @@ public class LinkHandler {
         sender.sendMenu(externalUserId, msg, BotKeyboard.backToMain());
     }
 
+    public String generateWebLoginCode(long internalUserId, Platform platform) {
+        return accountLinkService.generateLinkCode(internalUserId, platform);
+    }
+
     // ─── Применение кода ─────────────────────────────────────────────────────
 
     /**

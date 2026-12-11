@@ -18,6 +18,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.ZoneId;
 import java.util.*;
 import java.util.regex.Pattern;
 
@@ -230,7 +231,10 @@ public class AdminWebController {
     @GetMapping("/db/backups")
     public List<BackupEntryDto> listBackups() {
         return backupService.getLatestBackups().stream()
-                .map(b -> new BackupEntryDto(b.getFileName(), b.getTimestamp(), b.getSizeBytes()))
+                .map(b -> new BackupEntryDto(
+                        b.getFileName(),
+                        b.getTimestamp().atZone(ZoneId.systemDefault()).toInstant(),
+                        b.getSizeBytes()))
                 .toList();
     }
 

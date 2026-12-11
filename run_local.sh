@@ -267,7 +267,7 @@ LOG_FILE="$PROJECT_DIR/logs/backend.log"
 
 echo "=========================================================="
 echo ">>> Telegram Learning Bot запускается"
-echo ">>> Порт сервера:  http://localhost:$SERVER_PORT"
+echo ">>> Веб-портал:    http://localhost:$SERVER_PORT"
 echo ">>> База данных:   $DB_URL"
 echo ">>> Файл логов:    $LOG_FILE"
 echo ">>> Смотреть логи: tail -f $LOG_FILE"
