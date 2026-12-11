@@ -46,7 +46,7 @@ public class KeyboardBuilder {
 
             if (SOURCE_MY_COURSES.equals(source)) {
                 String timeStr = navigationService.getLastAccessedTime(userId, course.getId());
-                if (!timeStr.isEmpty()) {
+                if (timeStr != null && !timeStr.isEmpty()) {
                     title += " (" + timeStr + ")";
                 }
             }

@@ -113,10 +113,16 @@ class CourseNavigationAndKeyboardTest {
         myCourse.setTitle("Курс");
         when(navigationService.getMyCoursesPage(1L, 2, 5))
                 .thenReturn(new PaginationResult<>(List.of(myCourse), 2, 3, 11, true, false, 5));
+        when(navigationService.getCourseStatusesForUser(1L, List.of(99L)))
+                .thenReturn(Map.of(99L, EMOJI_IN_PROGRESS));
+        when(navigationService.getCourseTestStatusesForUser(1L, List.of(99L)))
+                .thenReturn(Map.of(99L, EMOJI_NOT_STARTED));
+        when(navigationService.getLastAccessedTime(1L, 99L)).thenReturn("только что");
 
         handler.handleBackToCourses(1L, 10, 5);
 
         verify(navigationService).getMyCoursesPage(1L, 2, 5);
         verify(navigationService).updateCourseLastAccessedOnExit(1L, 99L);
+        verify(navigationService).getLastAccessedTime(1L, 99L);
     }
 }

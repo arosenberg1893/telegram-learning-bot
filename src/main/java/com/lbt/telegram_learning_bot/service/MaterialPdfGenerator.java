@@ -568,8 +568,10 @@ public class MaterialPdfGenerator {
 // =========================================================================
 
     private void fixFootersWithCorrectTotal(ByteArrayOutputStream baos, String headerText) throws Exception {
+        byte[] rawPdfBytes = baos.toByteArray();
+        baos.reset();
         // Переоткрываем PDF в режиме stamping
-        try (PdfReader reader = new PdfReader(new ByteArrayInputStream(baos.toByteArray()));
+        try (PdfReader reader = new PdfReader(new ByteArrayInputStream(rawPdfBytes));
              PdfWriter writer = new PdfWriter(baos);
              PdfDocument pdfDoc = new PdfDocument(reader, writer)) {
 

@@ -81,9 +81,12 @@ class PdfGenerationTest {
         assertThat(bytes).isNotNull();
         assertThat(bytes.length).isGreaterThan(500);
         assertThat(new String(bytes, 0, 5, StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
+        assertThat(new String(bytes, StandardCharsets.ISO_8859_1)).containsOnlyOnce("%PDF-");
 
-        try (PdfDocument doc = new PdfDocument(new PdfReader(new ByteArrayInputStream(bytes)))) {
+        try (PdfReader reader = new PdfReader(new ByteArrayInputStream(bytes));
+             PdfDocument doc = new PdfDocument(reader)) {
             assertThat(doc.getNumberOfPages()).isGreaterThanOrEqualTo(minPages);
+            assertThat(reader.hasRebuiltXref()).isFalse();
         }
     }
 
