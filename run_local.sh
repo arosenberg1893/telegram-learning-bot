@@ -235,6 +235,24 @@ JAR=$(ls "$PROJECT_DIR"/target/*.jar 2>/dev/null | grep -v '\.original' | head -
 [ -f "$JAR" ] || { echo "❌ Исполняемый jar не найден в target/ после сборки"; exit 1; }
 echo "✅ Собранный Jar: $(basename "$JAR")"
 
+# 7.1. Сборка веб-фронтенда в dist/ (если установлен npm)
+if [ -f "$PROJECT_DIR/package.json" ] && command -v npm >/dev/null; then
+    if [ ! -d "$PROJECT_DIR/node_modules" ]; then
+        echo "=== Установка npm-зависимостей фронтенда ==="
+        npm install --no-audit --no-fund
+    fi
+    NEED_WEB_BUILD=0
+    if [ ! -f "$PROJECT_DIR/dist/index.html" ]; then
+        NEED_WEB_BUILD=1
+    elif [ -n "$(find "$PROJECT_DIR/client" "$PROJECT_DIR/index.html" "$PROJECT_DIR/package.json" -type f -newer "$PROJECT_DIR/dist/index.html" 2>/dev/null | head -n 1)" ]; then
+        NEED_WEB_BUILD=1
+    fi
+    if [ "$NEED_WEB_BUILD" = "1" ]; then
+        echo "=== Сборка веб-интерфейса (npm run build) ==="
+        npm run build
+    fi
+fi
+
 # 8. Проверка токена бота
 if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ "$TELEGRAM_BOT_TOKEN" = "1234567890:ABCdefGHIjklMNOpqrsTUVwxyz" ]; then
     echo ""

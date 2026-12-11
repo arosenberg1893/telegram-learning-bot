@@ -1,0 +1,243 @@
+package com.lbt.telegram_learning_bot.web;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lbt.telegram_learning_bot.entity.*;
+import com.lbt.telegram_learning_bot.platform.Platform;
+import com.lbt.telegram_learning_bot.repository.*;
+import com.lbt.telegram_learning_bot.service.*;
+import com.lbt.telegram_learning_bot.web.dto.WebDtos.PasswordRequest;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@ExtendWith(MockitoExtension.class)
+@DisplayName("WebAuthAndController")
+class WebAuthAndControllerTest {
+
+    @Mock private LinkCodeRepository linkCodeRepository;
+    @Mock private AdminUserRepository adminUserRepository;
+    @Mock private WebAdminCredentialRepository credentialRepository;
+    @Mock private AccountLinkService accountLinkService;
+    @Mock private UserSettingsService userSettingsService;
+    @Mock private MaintenanceModeService maintenanceModeService;
+
+    @Mock private NavigationService navigationService;
+    @Mock private CourseRepository courseRepository;
+    @Mock private SectionRepository sectionRepository;
+    @Mock private TopicRepository topicRepository;
+    @Mock private BlockImageRepository blockImageRepository;
+    @Mock private QuestionImageRepository questionImageRepository;
+    @Mock private MaterialPdfGenerator materialPdfGenerator;
+    @Mock private PdfExportService pdfExportService;
+
+    @Mock private QuestionRepository questionRepository;
+    @Mock private CourseImportService courseImportService;
+    @Mock private ZipCourseImportService zipCourseImportService;
+    @Mock private ImageStorageService imageStorageService;
+    @Mock private BackupService backupService;
+
+    @TempDir Path tempDir;
+
+    private ObjectMapper objectMapper;
+    private WebAuthService authService;
+    private WebAuthInterceptor interceptor;
+
+    @BeforeEach
+    void setUp() {
+        objectMapper = new ObjectMapper();
+        authService = new WebAuthService(
+                linkCodeRepository,
+                adminUserRepository,
+                credentialRepository,
+                accountLinkService,
+                userSettingsService,
+                objectMapper
+        );
+        ReflectionTestUtils.setField(authService, "configuredSecret", "");
+        ReflectionTestUtils.setField(authService, "configuredAdminPassword", "");
+        ReflectionTestUtils.setField(authService, "configuredAdminUserId", 100L);
+        authService.initKey();
+
+        interceptor = new WebAuthInterceptor(authService, maintenanceModeService);
+    }
+
+    @Test
+    @DisplayName("claimBootstrapAdmin hashes password once and rejects second bootstrap")
+    void bootstrapAdminOnce() {
+        when(credentialRepository.count()).thenReturn(0L);
+        when(adminUserRepository.existsByUserId(100L)).thenReturn(true);
+        when(userSettingsService.getSettings(100L)).thenReturn(new UserSettings());
+        when(accountLinkService.getLinkedPlatforms(100L)).thenReturn(List.of(Platform.TELEGRAM));
+
+        var res = authService.claimBootstrapAdmin("secret123");
+        assertThat(res.admin()).isTrue();
+        assertThat(res.userId()).isEqualTo(100L);
+        assertThat(res.token()).contains(".");
+
+        var verified = authService.verifyToken(res.token());
+        assertThat(verified).isPresent();
+        assertThat(verified.get().admin()).isTrue();
+
+        when(credentialRepository.count()).thenReturn(1L);
+        assertThatThrownBy(() -> authService.claimBootstrapAdmin("another123"))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    @DisplayName("loginWithCode consumes LinkCode and rejects expired or tampered tokens")
+    void loginWithBotCodeAndTokenVerification() {
+        LinkCode lc = new LinkCode();
+        lc.setCode("ABC123");
+        lc.setIssuerInternalUserId(555L);
+        lc.setIssuerPlatform(Platform.TELEGRAM);
+        lc.setExpiresAt(Instant.now().plus(10, ChronoUnit.MINUTES));
+        lc.setUsed(false);
+
+        when(linkCodeRepository.findByCodeAndUsedFalse("ABC123")).thenReturn(Optional.of(lc));
+        when(adminUserRepository.existsByUserId(555L)).thenReturn(false);
+        when(userSettingsService.getSettings(555L)).thenReturn(new UserSettings());
+        when(accountLinkService.getLinkedPlatforms(555L)).thenReturn(List.of(Platform.TELEGRAM));
+
+        var session = authService.loginWithCode("abc123");
+        assertThat(lc.isUsed()).isTrue();
+        assertThat(session.userId()).isEqualTo(555L);
+        assertThat(session.admin()).isFalse();
+
+        String tampered = session.token().substring(0, session.token().length() - 2) + "xx";
+        assertThat(authService.verifyToken(tampered)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("loginAsWebStudent assigns negative web userId and signs valid student token")
+    void loginAsWebStudent() {
+        when(userSettingsService.getSettings(any())).thenReturn(new UserSettings());
+        var res = authService.loginAsWebStudent("Алиса");
+        assertThat(res.userId()).isNegative();
+        assertThat(res.admin()).isFalse();
+        assertThat(res.name()).isEqualTo("Алиса");
+        assertThat(authService.verifyToken(res.token())).isPresent();
+    }
+
+    @Test
+    @DisplayName("WebAuthInterceptor enforces auth, admin role, and maintenance mode")
+    void interceptorChecks() throws Exception {
+        MockHttpServletResponse res1 = new MockHttpServletResponse();
+        MockHttpServletRequest unauthReq = new MockHttpServletRequest("GET", "/api/courses");
+        assertThat(interceptor.preHandle(unauthReq, res1, new Object())).isFalse();
+        assertThat(res1.getStatus()).isEqualTo(401);
+
+        String studentToken = authService.issueToken(-42L, "Студент", false);
+        MockHttpServletRequest adminRouteReq = new MockHttpServletRequest("GET", "/api/admin/overview");
+        adminRouteReq.addHeader("Authorization", "Bearer " + studentToken);
+        MockHttpServletResponse res2 = new MockHttpServletResponse();
+        assertThat(interceptor.preHandle(adminRouteReq, res2, new Object())).isFalse();
+        assertThat(res2.getStatus()).isEqualTo(403);
+
+        when(maintenanceModeService.isMaintenance()).thenReturn(true);
+        MockHttpServletRequest maintReq = new MockHttpServletRequest("GET", "/api/courses");
+        maintReq.addHeader("Authorization", "Bearer " + studentToken);
+        MockHttpServletResponse res3 = new MockHttpServletResponse();
+        assertThat(interceptor.preHandle(maintReq, res3, new Object())).isFalse();
+        assertThat(res3.getStatus()).isEqualTo(503);
+    }
+
+    @Test
+    @DisplayName("CourseWebController rejects image path traversal outside basePath")
+    void imagePathTraversalRejected() throws Exception {
+        CourseWebController controller = new CourseWebController(
+                navigationService, userSettingsService, courseRepository, sectionRepository,
+                topicRepository, blockImageRepository, questionImageRepository,
+                materialPdfGenerator, pdfExportService
+        );
+        ReflectionTestUtils.setField(controller, "imagesBasePath", tempDir.toString());
+
+        Path outside = Files.createTempFile("outside", ".png");
+        Files.write(outside, new byte[]{1, 2, 3});
+        BlockImage bi = new BlockImage();
+        bi.setId(7L);
+        bi.setFilePath(outside.toAbsolutePath().toString());
+        when(blockImageRepository.findById(7L)).thenReturn(Optional.of(bi));
+
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new WebExceptionHandler())
+                .build();
+
+        mvc.perform(get("/api/images/block/7"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("AdminWebController rejects non-zip uploads and unsafe backup filenames")
+    void adminValidationChecks() throws Exception {
+        AdminWebController adminController = new AdminWebController(
+                courseRepository, sectionRepository, topicRepository, questionRepository,
+                blockImageRepository, questionImageRepository, courseImportService,
+                zipCourseImportService, imageStorageService, backupService,
+                maintenanceModeService, objectMapper
+        );
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(adminController)
+                .setControllerAdvice(new WebExceptionHandler())
+                .build();
+
+        MockMultipartFile badZip = new MockMultipartFile("file", "notes.txt", "text/plain", "hello".getBytes());
+        mvc.perform(multipart("/api/admin/courses/import-zip").file(badZip))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").exists());
+
+        mvc.perform(post("/api/admin/db/restore/..passwd.dump"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("AuthController handles loginAdmin and status cleanly")
+    void authControllerStatusAndLogin() throws Exception {
+        ReflectionTestUtils.setField(authService, "configuredAdminPassword", "topsecret");
+        when(adminUserRepository.existsByUserId(100L)).thenReturn(true);
+        when(userSettingsService.getSettings(100L)).thenReturn(new UserSettings());
+        when(accountLinkService.getLinkedPlatforms(100L)).thenReturn(List.of());
+
+        AuthController controller = new AuthController(authService, accountLinkService, maintenanceModeService);
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new WebExceptionHandler())
+                .build();
+
+        mvc.perform(post("/api/auth/login/admin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new PasswordRequest("wrong"))))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(post("/api/auth/login/admin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new PasswordRequest("topsecret"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.admin").value(true))
+                .andExpect(jsonPath("$.token").isString());
+    }
+}

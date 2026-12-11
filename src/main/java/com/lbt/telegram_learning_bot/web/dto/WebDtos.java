@@ -1,0 +1,226 @@
+package com.lbt.telegram_learning_bot.web.dto;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+
+public final class WebDtos {
+    private WebDtos() {}
+
+    public record AuthStatusResponse(
+            boolean authenticated,
+            Long userId,
+            String name,
+            boolean admin,
+            boolean bootstrapRequired,
+            boolean maintenanceMode,
+            List<String> platforms
+    ) {}
+
+    public record CodeLoginRequest(String code) {}
+    public record PasswordRequest(String password) {}
+    public record StudentLoginRequest(String name) {}
+
+    public record CourseSummaryDto(
+            Long id,
+            String title,
+            String description,
+            int sectionCount,
+            long questionCount,
+            String status,
+            String testStatus,
+            String lastAccessed
+    ) {}
+
+    public record SectionSummaryDto(
+            Long id,
+            Long courseId,
+            String title,
+            String description,
+            int orderIndex,
+            int topicCount,
+            String status,
+            String testStatus,
+            String lastAccessed
+    ) {}
+
+    public record TopicSummaryDto(
+            Long id,
+            Long sectionId,
+            String title,
+            String description,
+            int orderIndex,
+            int blockCount,
+            int questionCount,
+            String status,
+            String testStatus
+    ) {}
+
+    public record CourseDetailDto(
+            Long id,
+            String title,
+            String description,
+            String status,
+            String testStatus,
+            String lastAccessed,
+            List<SectionSummaryDto> sections
+    ) {}
+
+    public record SectionDetailDto(
+            Long id,
+            Long courseId,
+            String courseTitle,
+            String title,
+            String description,
+            String status,
+            String testStatus,
+            String lastAccessed,
+            List<TopicSummaryDto> topics
+    ) {}
+
+    public record ImageDto(
+            Long id,
+            String entityType,
+            String description,
+            boolean hasFile,
+            String url
+    ) {}
+
+    public record AnswerOptionDto(
+            Long id,
+            String text,
+            int orderIndex
+    ) {}
+
+    public record QuestionDto(
+            Long id,
+            Long blockId,
+            String blockTitle,
+            String topicTitle,
+            String text,
+            List<ImageDto> images,
+            List<AnswerOptionDto> options
+    ) {}
+
+    public record BlockDto(
+            Long id,
+            String textContent,
+            int orderIndex,
+            List<ImageDto> images,
+            List<QuestionDto> questions
+    ) {}
+
+    public record TopicStudyDto(
+            Long id,
+            Long sectionId,
+            String sectionTitle,
+            Long courseId,
+            String courseTitle,
+            String title,
+            String description,
+            String status,
+            String testStatus,
+            List<BlockDto> blocks
+    ) {}
+
+    public record AnswerSubmitRequest(
+            Long questionId,
+            Long optionId,
+            boolean learningMode
+    ) {}
+
+    public record AnswerSubmitResponse(
+            boolean correct,
+            Long correctOptionId,
+            String explanation
+    ) {}
+
+    public record TestCompleteRequest(
+            String testType,
+            Long testId,
+            int correctCount,
+            int wrongCount
+    ) {}
+
+    public record CourseProgressRowDto(
+            Long courseId,
+            String title,
+            int percent,
+            long answered,
+            long total,
+            String status
+    ) {}
+
+    public record StatsDto(
+            long totalStartedCourses,
+            long completedCourses,
+            String hardestCourse,
+            long totalStudySeconds,
+            long mistakeCount,
+            List<CourseProgressRowDto> courses
+    ) {}
+
+    public record UserSettingsDto(
+            boolean shuffleOptions,
+            int pageSize,
+            int testQuestionsPerBlock,
+            boolean showExplanations,
+            boolean includeQuestionsInPdf
+    ) {}
+
+    public record LinkStatusDto(
+            List<String> platforms,
+            boolean linkedBoth
+    ) {}
+
+    public record LinkCodeGeneratedDto(
+            String code,
+            int expiresMinutes
+    ) {}
+
+    public record LinkApplyResponse(
+            String result,
+            String message,
+            String code,
+            Long otherUserId
+    ) {}
+
+    public record LinkResolveRequest(
+            String code,
+            String strategy
+    ) {}
+
+    public record AdminOverviewDto(
+            long coursesCount,
+            long sectionsCount,
+            long topicsCount,
+            long questionsCount,
+            long pendingImagesCount,
+            boolean maintenanceMode,
+            int backupsCount
+    ) {}
+
+    public record PendingImageDto(
+            String entityType,
+            Long entityId,
+            String description,
+            Long courseId,
+            String topicTitle
+    ) {}
+
+    public record UpdateNameDescRequest(
+            String title,
+            String description
+    ) {}
+
+    public record BackupEntryDto(
+            String fileName,
+            Instant timestamp,
+            long sizeBytes
+    ) {}
+
+    public record BackupActionResponse(
+            String fileName,
+            Map<String, Boolean> uploadResults
+    ) {}
+}

@@ -223,6 +223,13 @@ public class TelegramBotHandler extends BaseHandler {
                 return;
             }
 
+            if (text.equals("/web")) {
+                String code = accountLinkService.generateLinkCode(userId, Platform.TELEGRAM);
+                sendMessage(userId, "🌐 Ваш код для входа в веб-кабинет: `" + code
+                        + "`\n\nДействителен 15 минут. Введите его на странице входа.");
+                return;
+            }
+
             log.debug("handleMessage: userId={}, state={}, text={}", userId,
                     sessionService.getCurrentState(userId),
                     text.length() > 50 ? text.substring(0, 50) + "…" : text);

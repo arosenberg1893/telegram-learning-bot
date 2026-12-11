@@ -1,0 +1,1048 @@
+import React, { useEffect, useState } from 'react';
+import { api, ApiError } from '../api';
+import {
+  PREVIEW_ADMIN_COURSES,
+  PREVIEW_ADMIN_OVERVIEW,
+  PREVIEW_BACKUPS,
+} from '../previewData';
+import type {
+  AdminCourseNode,
+  AdminOverview,
+  BackupEntry,
+  PendingImageItem,
+} from '../types';
+import { NeonDot, NeonIcon } from './NeonIcon';
+
+interface AdminTabProps {
+  previewMode: boolean;
+  onNotify: (msg: string) => void;
+  onDataChanged?: () => void;
+}
+
+type AdminModal =
+  | { kind: 'edit-course'; id: number; title: string; description: string }
+  | { kind: 'edit-section'; id: number; title: string; description: string }
+  | { kind: 'delete-course'; id: number; title: string }
+  | { kind: 'json-op'; op: 'replace-section' | 'create-topic' | 'replace-topic'; targetId: number; targetTitle: string }
+  | { kind: 'pending-images'; courseId: number; courseTitle: string }
+  | { kind: 'confirm-restore'; fileName: string }
+  | null;
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} Б`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} КБ`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} МБ`;
+}
+
+function formatIsoDate(iso: string): string {
+  try {
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('ru-RU');
+  } catch {
+    return iso;
+  }
+}
+
+export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps) {
+  const [subTab, setSubTab] = useState<'courses' | 'database'>('courses');
+  const [overview, setOverview] = useState<AdminOverview | null>(null);
+  const [courses, setCourses] = useState<AdminCourseNode[]>([]);
+  const [backups, setBackups] = useState<BackupEntry[]>([]);
+  const [expandedCourses, setExpandedCourses] = useState<Record<number, boolean>>({});
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  // Import state
+  const [importOpen, setImportOpen] = useState(false);
+  const [jsonInput, setJsonInput] = useState('');
+  const [zipFile, setZipFile] = useState<File | null>(null);
+
+  // Modals
+  const [modal, setModal] = useState<AdminModal>(null);
+  const [modalTitle, setModalTitle] = useState('');
+  const [modalDesc, setModalDesc] = useState('');
+  const [modalJson, setModalJson] = useState('');
+  const [pendingList, setPendingList] = useState<PendingImageItem[]>([]);
+  const [pendingLoading, setPendingLoading] = useState(false);
+  const [restoreFile, setRestoreFile] = useState<File | null>(null);
+
+  const loadAll = async () => {
+    setLoading(true);
+    try {
+      if (previewMode) {
+        setOverview(PREVIEW_ADMIN_OVERVIEW);
+        setCourses(PREVIEW_ADMIN_COURSES);
+        setBackups(PREVIEW_BACKUPS);
+      } else {
+        const [ov, cs, bks] = await Promise.all([
+          api.adminOverview(),
+          api.adminCourses(),
+          api.adminListBackups(),
+        ]);
+        setOverview(ov);
+        setCourses(cs);
+        setBackups(bks);
+      }
+    } catch (err) {
+      onNotify(err instanceof ApiError ? err.message : 'Ошибка загрузки данных администратора');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadAll();
+  }, [previewMode]);
+
+  const toggleCourse = (id: number) => {
+    setExpandedCourses((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const openPendingImages = async (courseId: number, courseTitle: string) => {
+    setModal({ kind: 'pending-images', courseId, courseTitle });
+    setPendingLoading(true);
+    try {
+      if (previewMode) {
+        setPendingList([]);
+      } else {
+        const list = await api.adminPendingImages(courseId);
+        setPendingList(list);
+      }
+    } catch (err) {
+      onNotify(err instanceof ApiError ? err.message : 'Ошибка загрузки списка изображений');
+    } finally {
+      setPendingLoading(false);
+    }
+  };
+
+  const handleUploadSlotImage = async (item: PendingImageItem, file: File) => {
+    if (previewMode) {
+      onNotify('Загрузка изображений доступна при подключении к Spring Boot серверу');
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.adminUploadImage(item.entityType, item.entityId, file);
+      onNotify('Изображение загружено');
+      setPendingList((prev) =>
+        prev.filter((p) => !(p.entityType === item.entityType && p.entityId === item.entityId))
+      );
+      await loadAll();
+      onDataChanged?.();
+    } catch (err) {
+      onNotify(err instanceof ApiError ? err.message : 'Ошибка загрузки изображения');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleImportJson = async () => {
+    if (!jsonInput.trim()) return;
+    if (previewMode) {
+      try {
+        const parsed = JSON.parse(jsonInput);
+        const newId = Date.now();
+        const newCourse: AdminCourseNode = {
+          id: newId,
+          title: parsed.title || 'Новый импортированный курс',
+          description: parsed.description || '',
+          pendingImages: 0,
+          sections: [],
+        };
+        setCourses((prev) => [...prev, newCourse]);
+        setOverview((prev) => (prev ? { ...prev, coursesCount: prev.coursesCount + 1 } : prev));
+        setJsonInput('');
+        setImportOpen(false);
+        onNotify(`Курс «${newCourse.title}» добавлен в предпросмотре`);
+      } catch {
+        onNotify('Некорректный JSON');
+      }
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const res = await api.adminImportJson(jsonInput);
+      onNotify(
+        res.pendingImagesCount > 0
+          ? `Курс «${res.title}» импортирован. Ожидают фото: ${res.pendingImagesCount}`
+          : `Курс «${res.title}» успешно импортирован`
+      );
+      setJsonInput('');
+      setImportOpen(false);
+      await loadAll();
+      onDataChanged?.();
+    } catch (err) {
+      onNotify(err instanceof ApiError ? err.message : 'Ошибка импорта JSON');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleImportZip = async () => {
+    if (!zipFile) return;
+    if (previewMode) {
+      onNotify('Импорт ZIP-архивов доступен при подключении к Spring Boot серверу');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await api.adminImportZip(zipFile);
+      onNotify(`ZIP-курс «${res.title}» импортирован`);
+      setZipFile(null);
+      setImportOpen(false);
+      await loadAll();
+      onDataChanged?.();
+    } catch (err) {
+      onNotify(err instanceof ApiError ? err.message : 'Ошибка импорта ZIP');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!modal) return;
+    if (modal.kind === 'edit-course') {
+      if (previewMode) {
+        setCourses((prev) =>
+          prev.map((c) => (c.id === modal.id ? { ...c, title: modalTitle, description: modalDesc } : c))
+        );
+        setModal(null);
+        onNotify('Курс обновлён в предпросмотре');
+        return;
+      }
+      setBusy(true);
+      try {
+        await api.adminUpdateCourse(modal.id, modalTitle.trim(), modalDesc.trim());
+        onNotify('Курс обновлён');
+        setModal(null);
+        await loadAll();
+        onDataChanged?.();
+      } catch (err) {
+        onNotify(err instanceof ApiError ? err.message : 'Ошибка обновления курса');
+      } finally {
+        setBusy(false);
+      }
+    } else if (modal.kind === 'edit-section') {
+      if (previewMode) {
+        setCourses((prev) =>
+          prev.map((c) => ({
+            ...c,
+            sections: c.sections.map((s) =>
+              s.id === modal.id ? { ...s, title: modalTitle, description: modalDesc } : s
+            ),
+          }))
+        );
+        setModal(null);
+        onNotify('Раздел обновлён в предпросмотре');
+        return;
+      }
+      setBusy(true);
+      try {
+        await api.adminUpdateSection(modal.id, modalTitle.trim(), modalDesc.trim());
+        onNotify('Раздел обновлён');
+        setModal(null);
+        await loadAll();
+        onDataChanged?.();
+      } catch (err) {
+        onNotify(err instanceof ApiError ? err.message : 'Ошибка обновления раздела');
+      } finally {
+        setBusy(false);
+      }
+    }
+  };
+
+  const handleDeleteCourse = async (courseId: number) => {
+    if (previewMode) {
+      setCourses((prev) => prev.filter((c) => c.id !== courseId));
+      setOverview((prev) => (prev ? { ...prev, coursesCount: Math.max(0, prev.coursesCount - 1) } : prev));
+      setModal(null);
+      onNotify('Курс удалён в предпросмотре');
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.adminDeleteCourse(courseId);
+      onNotify('Курс удалён');
+      setModal(null);
+      await loadAll();
+      onDataChanged?.();
+    } catch (err) {
+      onNotify(err instanceof ApiError ? err.message : 'Ошибка удаления курса');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleJsonOp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!modal || modal.kind !== 'json-op' || !modalJson.trim()) return;
+    if (previewMode) {
+      onNotify('JSON-операция доступна при подключении к Spring Boot серверу');
+      setModal(null);
+      return;
+    }
+    setBusy(true);
+    try {
+      if (modal.op === 'replace-section') {
+        await api.adminReplaceSection(modal.targetId, modalJson);
+        onNotify('Раздел заменён');
+      } else if (modal.op === 'create-topic') {
+        await api.adminCreateTopic(modal.targetId, modalJson);
+        onNotify('Тема добавлена в раздел');
+      } else {
+        await api.adminReplaceTopic(modal.targetId, modalJson);
+        onNotify('Тема заменена');
+      }
+      setModal(null);
+      setModalJson('');
+      await loadAll();
+      onDataChanged?.();
+    } catch (err) {
+      onNotify(err instanceof ApiError ? err.message : 'Ошибка выполнения JSON-операции');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleToggleMaintenance = async () => {
+    if (previewMode) {
+      setOverview((prev) => (prev ? { ...prev, maintenanceMode: !prev.maintenanceMode } : prev));
+      onNotify('Статус режима обслуживания переключён в предпросмотре');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await api.adminToggleMaintenance();
+      setOverview((prev) => (prev ? { ...prev, maintenanceMode: res.maintenanceMode } : prev));
+      onNotify(res.maintenanceMode ? 'Режим обслуживания включён' : 'Режим обслуживания выключен');
+      onDataChanged?.();
+    } catch (err) {
+      onNotify(err instanceof ApiError ? err.message : 'Ошибка переключения режима ТО');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreateBackup = async () => {
+    if (previewMode) {
+      const fake: BackupEntry = {
+        fileName: `backup_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.dump`,
+        timestamp: new Date().toISOString(),
+        sizeBytes: 192512,
+      };
+      setBackups((prev) => [fake, ...prev]);
+      setOverview((prev) => (prev ? { ...prev, backupsCount: prev.backupsCount + 1 } : prev));
+      onNotify('Резервная копия создана в предпросмотре');
+      return;
+    }
+    setBusy(true);
+    try {
+      onNotify('Создаём резервную копию БД...');
+      const res = await api.adminCreateBackup();
+      const cloudOk = Object.entries(res.uploadResults || {})
+        .filter(([, ok]) => ok)
+        .map(([k]) => k)
+        .join(', ');
+      onNotify(cloudOk ? `Бэкап ${res.fileName} создан (${cloudOk})` : `Бэкап ${res.fileName} создан`);
+      await loadAll();
+      onDataChanged?.();
+    } catch (err) {
+      onNotify(err instanceof ApiError ? err.message : 'Ошибка создания резервной копии');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRestoreFromCloud = async (fileName: string) => {
+    if (previewMode) {
+      setModal(null);
+      onNotify(`Восстановление из ${fileName} выполнено в предпросмотре`);
+      return;
+    }
+    setBusy(true);
+    try {
+      onNotify('Восстанавливаем базу данных...');
+      await api.adminRestoreBackup(fileName);
+      setModal(null);
+      onNotify(`База данных восстановлена из ${fileName}`);
+      await loadAll();
+      onDataChanged?.();
+    } catch (err) {
+      onNotify(err instanceof ApiError ? err.message : 'Ошибка восстановления БД');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRestoreUpload = async () => {
+    if (!restoreFile) return;
+    if (previewMode) {
+      onNotify('Загрузка .dump файла доступна при работе с Spring Boot сервером');
+      return;
+    }
+    setBusy(true);
+    try {
+      onNotify('Загружаем и восстанавливаем дамп БД...');
+      const res = await api.adminRestoreUpload(restoreFile);
+      setRestoreFile(null);
+      onNotify(`БД восстановлена из загруженного файла ${res.fileName}`);
+      await loadAll();
+      onDataChanged?.();
+    } catch (err) {
+      onNotify(err instanceof ApiError ? err.message : 'Ошибка восстановления из файла');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Сводка */}
+      <div className="lbt-card">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <span className="lbt-card-title mb-0">
+            <NeonIcon name="crown" color="amber" size={15} />
+            Панель администратора
+          </span>
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              className={`lbt-btn text-xs min-h-[32px] py-1 px-3 ${subTab === 'courses' ? 'sel' : ''}`}
+              onClick={() => setSubTab('courses')}
+            >
+              <NeonIcon name="book" color="cyan" size={14} />
+              Курсы и контент
+            </button>
+            <button
+              type="button"
+              className={`lbt-btn text-xs min-h-[32px] py-1 px-3 ${subTab === 'database' ? 'sel' : ''}`}
+              onClick={() => setSubTab('database')}
+            >
+              <NeonIcon name="database" color="purple" size={14} />
+              База данных и ТО
+            </button>
+            <button type="button" className="lbt-btn text-xs min-h-[32px] py-1 px-2.5" onClick={loadAll}>
+              <NeonIcon name="refresh" color="cyan" size={14} />
+            </button>
+          </div>
+        </div>
+
+        {loading || !overview ? (
+          <div className="h-20 rounded-xl bg-[#232937]/60 animate-pulse" />
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            <div className="metric-box">
+              <div className="text-lg font-bold text-[#4fc3f7] tabular-nums">{overview.coursesCount}</div>
+              <div className="text-[11px] text-[#8b94a8] mt-1">Курсов</div>
+            </div>
+            <div className="metric-box">
+              <div className="text-lg font-bold text-[#a78bfa] tabular-nums">{overview.topicsCount}</div>
+              <div className="text-[11px] text-[#8b94a8] mt-1">Тем</div>
+            </div>
+            <div className="metric-box">
+              <div className="text-lg font-bold text-[#22c55e] tabular-nums">{overview.questionsCount}</div>
+              <div className="text-[11px] text-[#8b94a8] mt-1">Вопросов</div>
+            </div>
+            <div className="metric-box">
+              <div
+                className={`text-lg font-bold tabular-nums ${
+                  overview.pendingImagesCount > 0 ? 'text-[#f59e0b]' : 'text-[#22c55e]'
+                }`}
+              >
+                {overview.pendingImagesCount}
+              </div>
+              <div className="text-[11px] text-[#8b94a8] mt-1">Ожидают фото</div>
+            </div>
+            <div className="metric-box">
+              <div className="flex items-center justify-center gap-2 text-sm font-bold text-[#e8ecf3] h-7">
+                <NeonDot color={overview.maintenanceMode ? 'amber' : 'green'} />
+                <span>{overview.maintenanceMode ? 'ТО вкл.' : 'Штатно'}</span>
+              </div>
+              <div className="text-[11px] text-[#8b94a8] mt-1">Режим работы</div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Вкладка курсов и контента */}
+      {subTab === 'courses' && (
+        <div className="space-y-4">
+          <div className="lbt-card space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="lbt-card-title mb-0">
+                <NeonIcon name="upload" color="cyan" size={15} />
+                Импорт нового курса (JSON / ZIP)
+              </span>
+              <button
+                type="button"
+                className={`lbt-btn text-xs ${importOpen ? 'sel' : 'primary'}`}
+                onClick={() => setImportOpen(!importOpen)}
+              >
+                <NeonIcon name={importOpen ? 'x' : 'plus'} color="cyan" size={14} />
+                {importOpen ? 'Скрыть форму' : 'Загрузить курс'}
+              </button>
+            </div>
+
+            {importOpen && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2 border-t border-[#2a3040]">
+                <div className="svc-card space-y-2.5">
+                  <div className="text-xs font-bold uppercase tracking-wider text-[#4fc3f7] flex items-center gap-2">
+                    <NeonIcon name="file-text" color="cyan" size={14} />
+                    Импорт из JSON
+                  </div>
+                  <input
+                    type="file"
+                    accept=".json,application/json"
+                    className="text-xs text-[#8b94a8] block w-full file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-[#353d52] file:bg-[#232937] file:text-[#e8ecf3] file:text-xs hover:file:border-[#4fc3f7]"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      f.text().then(setJsonInput).catch(() => onNotify('Не удалось прочитать JSON файл'));
+                    }}
+                  />
+                  <textarea
+                    rows={6}
+                    className="lbt-textarea font-mono text-xs"
+                    placeholder='{"title": "Название курса", "description": "...", "sections": [...]}'
+                    value={jsonInput}
+                    onChange={(e) => setJsonInput(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="lbt-btn primary text-xs w-full"
+                    disabled={busy || !jsonInput.trim()}
+                    onClick={handleImportJson}
+                  >
+                    <NeonIcon name="upload" color="cyan" size={14} />
+                    Импортировать JSON
+                  </button>
+                </div>
+
+                <div className="svc-card space-y-3 flex flex-col justify-between">
+                  <div className="space-y-2.5">
+                    <div className="text-xs font-bold uppercase tracking-wider text-[#a78bfa] flex items-center gap-2">
+                      <NeonIcon name="archive" color="purple" size={14} />
+                      Импорт из ZIP-архива (с изображениями)
+                    </div>
+                    <p className="text-xs text-[#8b94a8] leading-relaxed">
+                      Архив должен содержать JSON-описание курса и папку/файлы иллюстраций, указанные в блоках и вопросах.
+                    </p>
+                    <input
+                      type="file"
+                      accept=".zip,application/zip"
+                      className="text-xs text-[#8b94a8] block w-full file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-[#353d52] file:bg-[#232937] file:text-[#e8ecf3] file:text-xs hover:file:border-[#4fc3f7]"
+                      onChange={(e) => setZipFile(e.target.files?.[0] ?? null)}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="lbt-btn primary text-xs w-full"
+                    disabled={busy || !zipFile}
+                    onClick={handleImportZip}
+                  >
+                    <NeonIcon name="archive" color="cyan" size={14} />
+                    Загрузить ZIP-архив
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="lbt-card space-y-2.5">
+            <span className="lbt-card-title mb-2">
+              <NeonIcon name="layers" color="purple" size={15} />
+              Дерево курсов ({courses.length})
+            </span>
+
+            {courses.length === 0 ? (
+              <div className="py-8 text-center text-sm text-[#8b94a8]">Курсов пока нет.</div>
+            ) : (
+              courses.map((course) => {
+                const isOpen = Boolean(expandedCourses[course.id]);
+                return (
+                  <div key={course.id} className="svc-card space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        className="flex items-center gap-2.5 text-left min-w-0 flex-1"
+                        onClick={() => toggleCourse(course.id)}
+                      >
+                        <NeonIcon
+                          name={isOpen ? 'chevron-down' : 'chevron-right'}
+                          color="cyan"
+                          size={16}
+                        />
+                        <NeonDot
+                          color={course.pendingImages > 0 ? 'amber' : 'green'}
+                          title={
+                            course.pendingImages > 0
+                              ? `Ожидают загрузки фото: ${course.pendingImages}`
+                              : 'Все изображения загружены'
+                          }
+                        />
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold text-[#e8ecf3] truncate">{course.title}</div>
+                          <div className="text-xs text-[#8b94a8] truncate">
+                            {course.sections.length} разд.
+                            {course.pendingImages > 0 ? ` · Ожидают фото: ${course.pendingImages}` : ''}
+                          </div>
+                        </div>
+                      </button>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          className="lbt-btn text-xs min-h-[32px] py-1 px-2.5"
+                          title="Загрузить недостающие изображения"
+                          onClick={() => openPendingImages(course.id, course.title)}
+                        >
+                          <NeonIcon name="image" color={course.pendingImages > 0 ? 'amber' : 'cyan'} size={14} />
+                          Фото ({course.pendingImages})
+                        </button>
+                        <button
+                          type="button"
+                          className="lbt-btn text-xs min-h-[32px] py-1 px-2.5"
+                          title="Редактировать название и описание"
+                          onClick={() => {
+                            setModalTitle(course.title);
+                            setModalDesc(course.description || '');
+                            setModal({
+                              kind: 'edit-course',
+                              id: course.id,
+                              title: course.title,
+                              description: course.description || '',
+                            });
+                          }}
+                        >
+                          <NeonIcon name="edit" color="cyan" size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className="lbt-btn warn text-xs min-h-[32px] py-1 px-2.5"
+                          title="Удалить курс"
+                          onClick={() => setModal({ kind: 'delete-course', id: course.id, title: course.title })}
+                        >
+                          <NeonIcon name="trash" color="red" size={14} />
+                        </button>
+                      </div>
+                    </div>
+
+                    {isOpen && (
+                      <div className="pl-4 pt-2 border-t border-[#2a3040] space-y-2">
+                        {course.sections.length === 0 ? (
+                          <div className="text-xs text-[#8b94a8]">В курсе нет разделов.</div>
+                        ) : (
+                          course.sections.map((sec) => (
+                            <div
+                              key={sec.id}
+                              className="p-2.5 rounded-lg bg-[#0d0f14]/80 border border-[#2a3040] space-y-2"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="min-w-0 flex-1">
+                                  <div className="text-xs font-semibold text-[#e8ecf3] truncate">{sec.title}</div>
+                                  <div className="text-[11px] text-[#8b94a8]">{sec.topics.length} тем</div>
+                                </div>
+                                <div className="flex flex-wrap gap-1.5">
+                                  <button
+                                    type="button"
+                                    className="lbt-btn text-[11px] min-h-[28px] py-0.5 px-2"
+                                    onClick={() => {
+                                      setModalTitle(sec.title);
+                                      setModalDesc(sec.description || '');
+                                      setModal({
+                                        kind: 'edit-section',
+                                        id: sec.id,
+                                        title: sec.title,
+                                        description: sec.description || '',
+                                      });
+                                    }}
+                                  >
+                                    <NeonIcon name="edit" color="cyan" size={13} />
+                                    Изм.
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="lbt-btn text-[11px] min-h-[28px] py-0.5 px-2"
+                                    onClick={() => {
+                                      setModalJson('');
+                                      setModal({
+                                        kind: 'json-op',
+                                        op: 'create-topic',
+                                        targetId: sec.id,
+                                        targetTitle: sec.title,
+                                      });
+                                    }}
+                                  >
+                                    <NeonIcon name="plus" color="green" size={13} />
+                                    Тема (JSON)
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="lbt-btn text-[11px] min-h-[28px] py-0.5 px-2"
+                                    onClick={() => {
+                                      setModalJson('');
+                                      setModal({
+                                        kind: 'json-op',
+                                        op: 'replace-section',
+                                        targetId: sec.id,
+                                        targetTitle: sec.title,
+                                      });
+                                    }}
+                                  >
+                                    <NeonIcon name="refresh" color="amber" size={13} />
+                                    Заменить раздел
+                                  </button>
+                                </div>
+                              </div>
+
+                              {sec.topics.length > 0 && (
+                                <div className="pl-3 space-y-1">
+                                  {sec.topics.map((topic) => (
+                                    <div
+                                      key={topic.id}
+                                      className="flex items-center justify-between gap-2 text-xs py-1 px-2 rounded bg-[#151922] border border-[#232937]"
+                                    >
+                                      <div className="min-w-0 flex-1 truncate text-[#e8ecf3]">
+                                        {topic.title}{' '}
+                                        <span className="text-[#8b94a8] tabular-nums">({topic.questionCount} вопр.)</span>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        className="lbt-btn text-[11px] min-h-[26px] py-0.5 px-2"
+                                        onClick={() => {
+                                          setModalJson('');
+                                          setModal({
+                                            kind: 'json-op',
+                                            op: 'replace-topic',
+                                            targetId: topic.id,
+                                            targetTitle: topic.title,
+                                          });
+                                        }}
+                                      >
+                                        <NeonIcon name="refresh" color="purple" size={12} />
+                                        Заменить
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Вкладка БД и обслуживания */}
+      {subTab === 'database' && (
+        <div className="space-y-4">
+          <div className="lbt-card space-y-3">
+            <span className="lbt-card-title mb-0">
+              <NeonIcon name="wrench" color="amber" size={15} />
+              Режим технического обслуживания
+            </span>
+            <div className="metric-row">
+              <NeonDot color={overview?.maintenanceMode ? 'amber' : 'green'} />
+              <div className="flex-1">
+                <div className="text-sm font-semibold text-[#e8ecf3]">
+                  {overview?.maintenanceMode ? 'Режим обслуживания активен' : 'Портал и боты работают штатно'}
+                </div>
+                <div className="text-xs text-[#8b94a8]">
+                  Во время ТО доступ к курсам и тестированию сохраняется только у администраторов.
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={busy}
+                className={`lbt-btn text-xs ${overview?.maintenanceMode ? 'on' : 'warn'}`}
+                onClick={handleToggleMaintenance}
+              >
+                <NeonIcon name={overview?.maintenanceMode ? 'unlock' : 'lock'} color="cyan" size={14} />
+                {overview?.maintenanceMode ? 'Выключить ТО' : 'Включить ТО'}
+              </button>
+            </div>
+          </div>
+
+          <div className="lbt-card space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="lbt-card-title mb-0">
+                <NeonIcon name="database" color="purple" size={15} />
+                Резервные копии PostgreSQL ({backups.length})
+              </span>
+              <button
+                type="button"
+                disabled={busy}
+                className="lbt-btn primary text-xs"
+                onClick={handleCreateBackup}
+              >
+                <NeonIcon name="plus" color="cyan" size={14} />
+                Создать бэкап сейчас
+              </button>
+            </div>
+
+            <div className="svc-card space-y-2.5">
+              <div className="text-xs font-semibold text-[#e8ecf3] flex items-center gap-2">
+                <NeonIcon name="upload" color="amber" size={14} />
+                Восстановление из локального файла .dump
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="file"
+                  accept=".dump,.sql,.backup"
+                  className="text-xs text-[#8b94a8] flex-1 min-w-[200px] file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-[#353d52] file:bg-[#232937] file:text-[#e8ecf3] file:text-xs"
+                  onChange={(e) => setRestoreFile(e.target.files?.[0] ?? null)}
+                />
+                <button
+                  type="button"
+                  disabled={busy || !restoreFile}
+                  className="lbt-btn warn text-xs"
+                  onClick={handleRestoreUpload}
+                >
+                  <NeonIcon name="refresh" color="red" size={14} />
+                  Загрузить и восстановить
+                </button>
+              </div>
+            </div>
+
+            {backups.length === 0 ? (
+              <div className="py-6 text-center text-xs text-[#8b94a8]">
+                В облачных хранилищах пока нет резервных копий.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {backups.map((bk) => (
+                  <div key={bk.fileName} className="metric-row">
+                    <NeonIcon name="archive" color="purple" size={17} />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-xs font-mono font-semibold text-[#e8ecf3] truncate">{bk.fileName}</div>
+                      <div className="text-[11px] text-[#8b94a8] tabular-nums">
+                        {formatIsoDate(bk.timestamp)} · {formatBytes(bk.sizeBytes)}
+                      </div>
+                    </div>
+                    <div className="flex gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        className="lbt-btn text-xs min-h-[32px] py-1 px-2.5"
+                        onClick={() => {
+                          if (previewMode) {
+                            onNotify('Скачивание .dump доступно при работе с Spring Boot сервером');
+                            return;
+                          }
+                          api.adminDownloadBackup(bk.fileName).catch((err) =>
+                            onNotify(err instanceof ApiError ? err.message : 'Ошибка скачивания')
+                          );
+                        }}
+                      >
+                        <NeonIcon name="download" color="cyan" size={14} />
+                        .dump
+                      </button>
+                      <button
+                        type="button"
+                        className="lbt-btn warn text-xs min-h-[32px] py-1 px-2.5"
+                        onClick={() => setModal({ kind: 'confirm-restore', fileName: bk.fileName })}
+                      >
+                        Восстановить
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Модальные окна */}
+      {modal && (
+        <div className="modal-bg" onClick={() => !busy && setModal(null)}>
+          <div className="modal space-y-4" onClick={(e) => e.stopPropagation()}>
+            {(modal.kind === 'edit-course' || modal.kind === 'edit-section') && (
+              <form onSubmit={handleSaveEdit} className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-base font-bold text-[#e8ecf3]">
+                    {modal.kind === 'edit-course' ? 'Редактирование курса' : 'Редактирование раздела'}
+                  </h3>
+                  <button type="button" className="lbt-btn text-xs min-h-[30px] px-2" onClick={() => setModal(null)}>
+                    <NeonIcon name="x" color="muted" size={14} />
+                  </button>
+                </div>
+                <div>
+                  <label className="block text-xs text-[#8b94a8] mb-1">Название</label>
+                  <input
+                    className="lbt-input"
+                    required
+                    value={modalTitle}
+                    onChange={(e) => setModalTitle(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-[#8b94a8] mb-1">Описание</label>
+                  <textarea
+                    rows={3}
+                    className="lbt-textarea"
+                    value={modalDesc}
+                    onChange={(e) => setModalDesc(e.target.value)}
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <button type="button" className="lbt-btn text-xs" onClick={() => setModal(null)}>
+                    Отмена
+                  </button>
+                  <button type="submit" disabled={busy} className="lbt-btn primary text-xs">
+                    Сохранить
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {modal.kind === 'delete-course' && (
+              <div className="space-y-4">
+                <div className="flex items-center gap-2.5 text-[#fca5a5]">
+                  <NeonIcon name="alert" color="red" size={20} />
+                  <h3 className="text-base font-bold">Удалить курс «{modal.title}»?</h3>
+                </div>
+                <p className="text-xs text-[#8b94a8]">
+                  Будут удалены все разделы, темы, блоки, вопросы и пользовательский прогресс по этому курсу.
+                </p>
+                <div className="flex justify-end gap-2">
+                  <button type="button" className="lbt-btn text-xs" onClick={() => setModal(null)}>
+                    Отмена
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className="lbt-btn warn text-xs"
+                    onClick={() => handleDeleteCourse(modal.id)}
+                  >
+                    Удалить навсегда
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {modal.kind === 'json-op' && (
+              <form onSubmit={handleJsonOp} className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-base font-bold text-[#e8ecf3]">
+                    {modal.op === 'create-topic'
+                      ? `Добавить тему в «${modal.targetTitle}»`
+                      : modal.op === 'replace-section'
+                        ? `Заменить раздел «${modal.targetTitle}»`
+                        : `Заменить тему «${modal.targetTitle}»`}
+                  </h3>
+                  <button type="button" className="lbt-btn text-xs min-h-[30px] px-2" onClick={() => setModal(null)}>
+                    <NeonIcon name="x" color="muted" size={14} />
+                  </button>
+                </div>
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  className="text-xs text-[#8b94a8] block w-full file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-[#353d52] file:bg-[#232937] file:text-[#e8ecf3] file:text-xs"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (!f) return;
+                    f.text().then(setModalJson).catch(() => onNotify('Не удалось прочитать JSON'));
+                  }}
+                />
+                <textarea
+                  rows={8}
+                  className="lbt-textarea font-mono text-xs"
+                  placeholder="Вставьте JSON структуру..."
+                  value={modalJson}
+                  onChange={(e) => setModalJson(e.target.value)}
+                />
+                <div className="flex justify-end gap-2">
+                  <button type="button" className="lbt-btn text-xs" onClick={() => setModal(null)}>
+                    Отмена
+                  </button>
+                  <button type="submit" disabled={busy || !modalJson.trim()} className="lbt-btn primary text-xs">
+                    Выполнить
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {modal.kind === 'pending-images' && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-base font-bold text-[#e8ecf3]">
+                    Недостающие изображения · {modal.courseTitle}
+                  </h3>
+                  <button type="button" className="lbt-btn text-xs min-h-[30px] px-2" onClick={() => setModal(null)}>
+                    <NeonIcon name="x" color="muted" size={14} />
+                  </button>
+                </div>
+                {pendingLoading ? (
+                  <div className="h-20 rounded-xl bg-[#232937]/60 animate-pulse" />
+                ) : pendingList.length === 0 ? (
+                  <div className="py-6 text-center space-y-2">
+                    <NeonIcon name="check-circle" color="green" size={28} className="mx-auto" />
+                    <div className="text-sm font-semibold text-[#e8ecf3]">Все слоты изображений заполнены</div>
+                  </div>
+                ) : (
+                  <div className="space-y-2 max-h-[55vh] overflow-y-auto">
+                    {pendingList.map((item) => (
+                      <div key={`${item.entityType}-${item.entityId}`} className="svc-card space-y-2">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-semibold text-[#4fc3f7]">
+                            {item.entityType === 'block' ? 'Блок теории' : 'Вопрос'} #{item.entityId}
+                          </span>
+                          <span className="text-[#8b94a8] truncate">{item.topicTitle}</span>
+                        </div>
+                        {item.description && <div className="text-xs text-[#e8ecf3]">{item.description}</div>}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          disabled={busy}
+                          className="text-xs text-[#8b94a8] block w-full file:mr-3 file:py-1 file:px-2.5 file:rounded-lg file:border file:border-[#353d52] file:bg-[#232937] file:text-[#e8ecf3] file:text-xs"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) handleUploadSlotImage(item, f);
+                          }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {modal.kind === 'confirm-restore' && (
+              <div className="space-y-4">
+                <div className="flex items-center gap-2.5 text-[#fbbf24]">
+                  <NeonIcon name="alert" color="amber" size={20} />
+                  <h3 className="text-base font-bold">Восстановить БД из копии?</h3>
+                </div>
+                <p className="text-xs text-[#8b94a8]">
+                  Текущие данные PostgreSQL будут перезаписаны содержимым файла{' '}
+                  <code className="text-[#e8ecf3]">{modal.fileName}</code>.
+                </p>
+                <div className="flex justify-end gap-2">
+                  <button type="button" className="lbt-btn text-xs" onClick={() => setModal(null)}>
+                    Отмена
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className="lbt-btn warn text-xs"
+                    onClick={() => handleRestoreFromCloud(modal.fileName)}
+                  >
+                    Подтвердить восстановление
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

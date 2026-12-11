@@ -1,0 +1,108 @@
+import React from 'react';
+import type { AdminOverview, AuthSession, StatsData } from '../types';
+import { NeonDot, NeonIcon } from './NeonIcon';
+import { formatStudyDuration } from './StatsTab';
+
+interface SidebarProps {
+  session: AuthSession;
+  previewMode: boolean;
+  stats: StatsData | null;
+  adminOverview: AdminOverview | null;
+  onNavigate: (tab: 'courses' | 'mistakes' | 'stats' | 'settings' | 'admin' | 'runner') => void;
+}
+
+export function Sidebar({ session, previewMode, stats, adminOverview, onNavigate }: SidebarProps) {
+  return (
+    <aside className="sidebar">
+      <div className="sidebar-head">
+        <span>Состояние портала</span>
+        <span className="flex items-center gap-1.5 text-[11px] normal-case tracking-normal text-[#e8ecf3]">
+          <NeonDot color={previewMode ? 'amber' : 'green'} />
+          {previewMode ? 'Предпросмотр' : 'Онлайн'}
+        </span>
+      </div>
+
+      <div className="sidebar-body space-y-3">
+        <div className="svc-card space-y-1.5">
+          <div className="flex items-center gap-2">
+            <NeonIcon name={session.admin ? 'crown' : 'user'} color={session.admin ? 'amber' : 'cyan'} size={16} />
+            <span className="text-sm font-bold text-[#e8ecf3] truncate">{session.name}</span>
+          </div>
+          <div className="text-xs text-[#8b94a8]">
+            {session.admin ? 'Роль: Администратор' : 'Роль: Ученик'}
+          </div>
+          <div className="text-[11px] text-[#5f6879]">
+            Платформы:{' '}
+            {session.platforms.length > 0 ? session.platforms.join(' + ') : 'Веб-портал'}
+          </div>
+        </div>
+
+        {stats && (
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#8b94a8] px-1">
+              Учебный прогресс
+            </div>
+            <div className="metric-row clickable" onClick={() => onNavigate('stats')}>
+              <NeonIcon name="book" color="cyan" size={15} />
+              <div className="flex-1 text-xs text-[#8b94a8]">Начато курсов</div>
+              <div className="text-xs font-bold text-[#e8ecf3] tabular-nums">{stats.totalStartedCourses}</div>
+            </div>
+            <div className="metric-row clickable" onClick={() => onNavigate('stats')}>
+              <NeonIcon name="check-circle" color="green" size={15} />
+              <div className="flex-1 text-xs text-[#8b94a8]">Завершено</div>
+              <div className="text-xs font-bold text-[#22c55e] tabular-nums">{stats.completedCourses}</div>
+            </div>
+            <div className="metric-row clickable" onClick={() => onNavigate('mistakes')}>
+              <NeonIcon name="alert" color={stats.mistakeCount > 0 ? 'orange' : 'green'} size={15} />
+              <div className="flex-1 text-xs text-[#8b94a8]">Ошибок</div>
+              <div className="text-xs font-bold text-[#e8ecf3] tabular-nums">{stats.mistakeCount}</div>
+            </div>
+            <div className="metric-row clickable" onClick={() => onNavigate('stats')}>
+              <NeonIcon name="clock" color="purple" size={15} />
+              <div className="flex-1 text-xs text-[#8b94a8]">Время учёбы</div>
+              <div className="text-xs font-bold text-[#e8ecf3] tabular-nums">
+                {formatStudyDuration(stats.totalStudySeconds)}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {session.admin && adminOverview && (
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#8b94a8] px-1">
+              Администрирование
+            </div>
+            <div className="metric-row clickable" onClick={() => onNavigate('admin')}>
+              <NeonIcon name="image" color={adminOverview.pendingImagesCount > 0 ? 'amber' : 'green'} size={15} />
+              <div className="flex-1 text-xs text-[#8b94a8]">Ожидают фото</div>
+              <div className="text-xs font-bold text-[#e8ecf3] tabular-nums">{adminOverview.pendingImagesCount}</div>
+            </div>
+            <div className="metric-row clickable" onClick={() => onNavigate('admin')}>
+              <NeonIcon name="database" color="purple" size={15} />
+              <div className="flex-1 text-xs text-[#8b94a8]">Бэкапов в облаке</div>
+              <div className="text-xs font-bold text-[#e8ecf3] tabular-nums">{adminOverview.backupsCount}</div>
+            </div>
+            <div className="metric-row clickable" onClick={() => onNavigate('admin')}>
+              <NeonDot color={adminOverview.maintenanceMode ? 'amber' : 'green'} />
+              <div className="flex-1 text-xs text-[#8b94a8]">Режим ТО</div>
+              <div className="text-xs font-bold text-[#e8ecf3]">
+                {adminOverview.maintenanceMode ? 'Включён' : 'Выключен'}
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="svc-card text-[11px] text-[#8b94a8] leading-relaxed space-y-1">
+          <div className="font-semibold text-[#e8ecf3] flex items-center gap-1.5">
+            <NeonIcon name="link" color="cyan" size={13} />
+            Синхронизация с ботом
+          </div>
+          <p className="m-0">
+            Отправьте <code className="text-[#4fc3f7]">/web</code> боту в Telegram или ВКонтакте, чтобы перенести прогресс
+            между устройствами.
+          </p>
+        </div>
+      </div>
+    </aside>
+  );
+}

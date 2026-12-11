@@ -1,0 +1,377 @@
+package com.lbt.telegram_learning_bot.web;
+
+import com.lbt.telegram_learning_bot.entity.*;
+import com.lbt.telegram_learning_bot.repository.*;
+import com.lbt.telegram_learning_bot.service.*;
+import com.lbt.telegram_learning_bot.web.dto.WebDtos.*;
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+
+import java.io.File;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.*;
+
+import static com.lbt.telegram_learning_bot.util.Constants.*;
+
+@RestController
+@RequestMapping("/api")
+@RequiredArgsConstructor
+public class CourseWebController {
+
+    private final NavigationService navigationService;
+    private final UserSettingsService userSettingsService;
+    private final CourseRepository courseRepository;
+    private final SectionRepository sectionRepository;
+    private final TopicRepository topicRepository;
+    private final BlockImageRepository blockImageRepository;
+    private final QuestionImageRepository questionImageRepository;
+    private final MaterialPdfGenerator materialPdfGenerator;
+    private final PdfExportService pdfExportService;
+
+    @Value("${course.images.storage.path:./course_images}")
+    private String imagesBasePath;
+
+    @GetMapping("/courses")
+    @Transactional(readOnly = true)
+    public Map<String, Object> listCourses(
+            HttpServletRequest request,
+            @RequestParam(defaultValue = "all") String filter,
+            @RequestParam(required = false) String query,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        WebAuthService.WebPrincipal principal = principal(request);
+        Long userId = principal.userId();
+        int safeSize = Math.max(1, Math.min(size, 50));
+        int safePage = Math.max(0, page);
+
+        PaginationResult<Course> pageResult;
+        if (query != null && !query.isBlank()) {
+            try {
+                pageResult = navigationService.getFoundCoursesPage(query, safePage, safeSize);
+            } catch (Exception e) {
+                pageResult = PaginationResult.of(
+                        courseRepository.findByTitleContainingIgnoreCase(query.trim(),
+                                org.springframework.data.domain.PageRequest.of(safePage, safeSize))
+                );
+            }
+        } else if ("my".equalsIgnoreCase(filter)) {
+            pageResult = navigationService.getMyCoursesPage(userId, safePage, safeSize);
+        } else {
+            pageResult = navigationService.getAllCoursesPage(safePage, safeSize);
+        }
+
+        List<Long> courseIds = pageResult.items().stream().map(Course::getId).toList();
+        Map<Long, String> statusMap = navigationService.getCourseStatusesForUser(userId, courseIds);
+        Map<Long, String> testStatusMap = navigationService.getCourseTestStatusesForUser(userId, courseIds);
+        Map<Long, Long> questionCounts = courseRepository.countQuestionsByCourseIds(courseIds);
+
+        List<CourseSummaryDto> items = pageResult.items().stream()
+                .map(c -> new CourseSummaryDto(
+                        c.getId(),
+                        c.getTitle(),
+                        c.getDescription(),
+                        sectionRepository.findByCourseIdOrderByOrderIndexAsc(c.getId()).size(),
+                        questionCounts.getOrDefault(c.getId(), 0L),
+                        statusMap.getOrDefault(c.getId(), EMOJI_NOT_STARTED),
+                        testStatusMap.getOrDefault(c.getId(), EMOJI_NOT_STARTED),
+                        navigationService.getLastAccessedTime(userId, c.getId())
+                ))
+                .toList();
+
+        return Map.of(
+                "items", items,
+                "currentPage", pageResult.currentPage(),
+                "totalPages", pageResult.totalPages(),
+                "totalElements", pageResult.totalElements()
+        );
+    }
+
+    @GetMapping("/courses/{courseId}")
+    @Transactional
+    public CourseDetailDto getCourseDetail(HttpServletRequest request, @PathVariable Long courseId) {
+        Long userId = principal(request).userId();
+        Course course = navigationService.getCourse(courseId)
+                .orElseThrow(() -> new NoSuchElementException("Курс не найден"));
+        navigationService.updateCourseLastAccessed(userId, courseId);
+
+        List<Section> sections = sectionRepository.findByCourseIdOrderByOrderIndexAsc(courseId);
+        List<SectionSummaryDto> sectionDtos = sections.stream()
+                .map(s -> new SectionSummaryDto(
+                        s.getId(),
+                        courseId,
+                        s.getTitle(),
+                        s.getDescription(),
+                        s.getOrderIndex(),
+                        topicRepository.findBySectionIdOrderByOrderIndexAsc(s.getId()).size(),
+                        navigationService.getSectionStatusEmoji(userId, s.getId()),
+                        navigationService.getSectionTestStatus(userId, s.getId()),
+                        formatInstant(navigationService.getSectionLastAccessed(userId, s.getId()))
+                ))
+                .toList();
+
+        return new CourseDetailDto(
+                course.getId(),
+                course.getTitle(),
+                course.getDescription(),
+                navigationService.getCourseStatusEmoji(userId, courseId),
+                navigationService.getCourseTestStatus(userId, courseId),
+                navigationService.getLastAccessedTime(userId, courseId),
+                sectionDtos
+        );
+    }
+
+    @GetMapping("/sections/{sectionId}")
+    @Transactional
+    public SectionDetailDto getSectionDetail(HttpServletRequest request, @PathVariable Long sectionId) {
+        Long userId = principal(request).userId();
+        Section section = navigationService.getSection(sectionId)
+                .orElseThrow(() -> new NoSuchElementException("Раздел не найден"));
+        navigationService.updateSectionLastAccessed(userId, sectionId);
+
+        List<Topic> topics = topicRepository.findBySectionIdOrderByOrderIndexAsc(sectionId);
+        List<TopicSummaryDto> topicDtos = topics.stream()
+                .map(t -> {
+                    List<Block> blocks = navigationService.getTopicBlocksWithQuestions(t.getId());
+                    int qCount = navigationService.getAllQuestionsForTopic(t.getId()).size();
+                    return new TopicSummaryDto(
+                            t.getId(),
+                            sectionId,
+                            t.getTitle(),
+                            t.getDescription(),
+                            t.getOrderIndex(),
+                            blocks.size(),
+                            qCount,
+                            navigationService.getTopicStatusEmoji(userId, t.getId()),
+                            navigationService.getTopicTestStatus(userId, t.getId())
+                    );
+                })
+                .toList();
+
+        return new SectionDetailDto(
+                section.getId(),
+                section.getCourse().getId(),
+                section.getCourse().getTitle(),
+                section.getTitle(),
+                section.getDescription(),
+                navigationService.getSectionStatusEmoji(userId, sectionId),
+                navigationService.getSectionTestStatus(userId, sectionId),
+                formatInstant(navigationService.getSectionLastAccessed(userId, sectionId)),
+                topicDtos
+        );
+    }
+
+    @GetMapping("/topics/{topicId}")
+    @Transactional
+    public TopicStudyDto getTopicStudy(HttpServletRequest request, @PathVariable Long topicId) {
+        Long userId = principal(request).userId();
+        Topic topic = navigationService.getTopic(topicId)
+                .orElseThrow(() -> new NoSuchElementException("Тема не найдена"));
+        navigationService.recordStudyAction(userId, topicId);
+
+        boolean shuffle = Boolean.TRUE.equals(userSettingsService.getSettings(userId).getShuffleOptions());
+        List<Block> blocks = navigationService.getTopicBlocksWithQuestions(topicId);
+        List<BlockDto> blockDtos = blocks.stream()
+                .map(b -> new BlockDto(
+                        b.getId(),
+                        b.getTextContent(),
+                        b.getOrderIndex(),
+                        blockImageRepository.findByBlockIdOrderByOrderIndexAsc(b.getId()).stream()
+                                .map(img -> toImageDto("block", img.getId(), img.getDescription(), img.getFilePath()))
+                                .toList(),
+                        navigationService.getQuestionsForBlock(b.getId()).stream()
+                                .map(q -> toQuestionDto(q, b, topic, shuffle))
+                                .toList()
+                ))
+                .toList();
+
+        return new TopicStudyDto(
+                topic.getId(),
+                topic.getSection().getId(),
+                topic.getSection().getTitle(),
+                topic.getSection().getCourse().getId(),
+                topic.getSection().getCourse().getTitle(),
+                topic.getTitle(),
+                topic.getDescription(),
+                navigationService.getTopicStatusEmoji(userId, topicId),
+                navigationService.getTopicTestStatus(userId, topicId),
+                blockDtos
+        );
+    }
+
+    @GetMapping("/topics/{topicId}/test")
+    @Transactional(readOnly = true)
+    public List<QuestionDto> getTopicTest(HttpServletRequest request, @PathVariable Long topicId) {
+        Long userId = principal(request).userId();
+        Topic topic = navigationService.getTopic(topicId)
+                .orElseThrow(() -> new NoSuchElementException("Тема не найдена"));
+        boolean shuffle = Boolean.TRUE.equals(userSettingsService.getSettings(userId).getShuffleOptions());
+        return navigationService.getAllQuestionsForTopic(topicId).stream()
+                .map(q -> toQuestionDto(q, q.getBlock(), topic, shuffle))
+                .toList();
+    }
+
+    @GetMapping("/sections/{sectionId}/test")
+    @Transactional(readOnly = true)
+    public List<QuestionDto> getSectionTest(HttpServletRequest request, @PathVariable Long sectionId) {
+        Long userId = principal(request).userId();
+        navigationService.getSection(sectionId)
+                .orElseThrow(() -> new NoSuchElementException("Раздел не найден"));
+        UserSettings settings = userSettingsService.getSettings(userId);
+        int perBlock = settings.getTestQuestionsPerBlock() != null ? settings.getTestQuestionsPerBlock() : 2;
+        boolean shuffle = Boolean.TRUE.equals(settings.getShuffleOptions());
+        return navigationService.getRandomQuestionsForSection(sectionId, perBlock).stream()
+                .map(q -> toQuestionDto(q, q.getBlock(), q.getBlock().getTopic(), shuffle))
+                .toList();
+    }
+
+    @GetMapping("/courses/{courseId}/test")
+    @Transactional(readOnly = true)
+    public List<QuestionDto> getCourseTest(HttpServletRequest request, @PathVariable Long courseId) {
+        Long userId = principal(request).userId();
+        navigationService.getCourse(courseId)
+                .orElseThrow(() -> new NoSuchElementException("Курс не найден"));
+        UserSettings settings = userSettingsService.getSettings(userId);
+        int perTopic = settings.getTestQuestionsPerBlock() != null ? settings.getTestQuestionsPerBlock() : 2;
+        boolean shuffle = Boolean.TRUE.equals(settings.getShuffleOptions());
+        return navigationService.getRandomQuestionsForCourse(courseId, perTopic).stream()
+                .map(q -> toQuestionDto(q, q.getBlock(), q.getBlock().getTopic(), shuffle))
+                .toList();
+    }
+
+    @GetMapping("/images/{entityType}/{id}")
+    public ResponseEntity<byte[]> getImage(@PathVariable String entityType, @PathVariable Long id) throws Exception {
+        String filePath;
+        if (ENTITY_BLOCK.equals(entityType)) {
+            filePath = blockImageRepository.findById(id)
+                    .map(BlockImage::getFilePath)
+                    .orElseThrow(() -> new NoSuchElementException("Изображение не найдено"));
+        } else if (ENTITY_QUESTION.equals(entityType)) {
+            filePath = questionImageRepository.findById(id)
+                    .map(QuestionImage::getFilePath)
+                    .orElseThrow(() -> new NoSuchElementException("Изображение не найдено"));
+        } else {
+            throw new IllegalArgumentException("Неизвестный тип изображения");
+        }
+
+        if (filePath == null || filePath.isBlank()) {
+            return ResponseEntity.notFound().build();
+        }
+
+        Path baseDir = Paths.get(imagesBasePath).toAbsolutePath().normalize();
+        Path resolved = Paths.get(filePath).toAbsolutePath().normalize();
+        if (!resolved.startsWith(baseDir.toString() + File.separator) || !Files.exists(resolved) || !Files.isRegularFile(resolved)) {
+            return ResponseEntity.notFound().build();
+        }
+
+        byte[] data = Files.readAllBytes(resolved);
+        String ext = resolved.getFileName().toString().toLowerCase();
+        MediaType mediaType = MediaType.IMAGE_JPEG;
+        if (ext.endsWith(".png")) mediaType = MediaType.IMAGE_PNG;
+        else if (ext.endsWith(".gif")) mediaType = MediaType.IMAGE_GIF;
+        else if (ext.endsWith(".webp")) mediaType = MediaType.parseMediaType("image/webp");
+
+        return ResponseEntity.ok()
+                .contentType(mediaType)
+                .body(data);
+    }
+
+    @GetMapping("/pdf/topic/{topicId}")
+    @Transactional(readOnly = true)
+    public ResponseEntity<byte[]> exportTopicPdf(HttpServletRequest request, @PathVariable Long topicId) throws Exception {
+        WebAuthService.WebPrincipal p = principal(request);
+        Topic topic = navigationService.getTopicWithBlocks(topicId)
+                .orElseThrow(() -> new NoSuchElementException("Тема не найдена"));
+        boolean includeQuestions = Boolean.TRUE.equals(userSettingsService.getSettings(p.userId()).getIncludeQuestionsInPdf());
+        byte[] pdf = materialPdfGenerator.generateTopicPdf(topic, p.name(), includeQuestions);
+        return pdfResponse(pdf, topic.getTitle() + ".pdf");
+    }
+
+    @GetMapping("/pdf/section/{sectionId}")
+    @Transactional(readOnly = true)
+    public ResponseEntity<byte[]> exportSectionPdf(HttpServletRequest request, @PathVariable Long sectionId) throws Exception {
+        WebAuthService.WebPrincipal p = principal(request);
+        Section section = navigationService.getSectionWithContent(sectionId)
+                .orElseThrow(() -> new NoSuchElementException("Раздел не найден"));
+        boolean includeQuestions = Boolean.TRUE.equals(userSettingsService.getSettings(p.userId()).getIncludeQuestionsInPdf());
+        byte[] pdf = materialPdfGenerator.generateSectionPdf(section, p.name(), includeQuestions);
+        return pdfResponse(pdf, section.getTitle() + ".pdf");
+    }
+
+    @GetMapping("/pdf/course/{courseId}")
+    @Transactional(readOnly = true)
+    public ResponseEntity<byte[]> exportCoursePdf(HttpServletRequest request, @PathVariable Long courseId) throws Exception {
+        WebAuthService.WebPrincipal p = principal(request);
+        Course course = navigationService.getCourseWithContent(courseId)
+                .orElseThrow(() -> new NoSuchElementException("Курс не найден"));
+        boolean includeQuestions = Boolean.TRUE.equals(userSettingsService.getSettings(p.userId()).getIncludeQuestionsInPdf());
+        byte[] pdf = materialPdfGenerator.generateCoursePdf(course, p.name(), includeQuestions);
+        return pdfResponse(pdf, course.getTitle() + ".pdf");
+    }
+
+    @GetMapping("/pdf/stats")
+    @Transactional(readOnly = true)
+    public ResponseEntity<byte[]> exportStatsPdf(HttpServletRequest request) throws Exception {
+        WebAuthService.WebPrincipal p = principal(request);
+        byte[] pdf = pdfExportService.generateStatisticsPdf(p.userId(), p.name());
+        return pdfResponse(pdf, "Статистика_обучения.pdf");
+    }
+
+    private ResponseEntity<byte[]> pdfResponse(byte[] bytes, String fileName) {
+        String encoded = URLEncoder.encode(fileName.replaceAll("[\\\\/:*?\"<>|]", "_"), StandardCharsets.UTF_8)
+                .replace("+", "%20");
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_PDF);
+        headers.set(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''" + encoded);
+        return ResponseEntity.ok().headers(headers).body(bytes);
+    }
+
+    private QuestionDto toQuestionDto(Question q, Block block, Topic topic, boolean shuffle) {
+        List<AnswerOption> options = new ArrayList<>(navigationService.getAnswerOptionsForQuestion(q.getId()));
+        if (shuffle) {
+            Collections.shuffle(options);
+        }
+        List<AnswerOptionDto> optionDtos = options.stream()
+                .map(o -> new AnswerOptionDto(o.getId(), o.getText(), o.getOrderIndex()))
+                .toList();
+        List<ImageDto> imgs = questionImageRepository.findByQuestionIdOrderByOrderIndexAsc(q.getId()).stream()
+                .map(img -> toImageDto("question", img.getId(), img.getDescription(), img.getFilePath()))
+                .toList();
+        return new QuestionDto(
+                q.getId(),
+                block.getId(),
+                "Блок " + (block.getOrderIndex() + 1),
+                topic != null ? topic.getTitle() : "",
+                q.getText(),
+                imgs,
+                optionDtos
+        );
+    }
+
+    private ImageDto toImageDto(String type, Long id, String desc, String filePath) {
+        boolean hasFile = filePath != null && !filePath.isBlank();
+        return new ImageDto(id, type, desc, hasFile, hasFile ? "/api/images/" + type + "/" + id : null);
+    }
+
+    private String formatInstant(java.time.Instant instant) {
+        if (instant == null) return "";
+        return java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
+                .withZone(java.time.ZoneId.systemDefault())
+                .format(instant);
+    }
+
+    private WebAuthService.WebPrincipal principal(HttpServletRequest request) {
+        return (WebAuthService.WebPrincipal) request.getAttribute(WebAuthInterceptor.ATTR_PRINCIPAL);
+    }
+}

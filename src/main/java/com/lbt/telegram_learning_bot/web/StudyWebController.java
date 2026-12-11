@@ -1,0 +1,251 @@
+package com.lbt.telegram_learning_bot.web;
+
+import com.lbt.telegram_learning_bot.entity.*;
+import com.lbt.telegram_learning_bot.platform.Platform;
+import com.lbt.telegram_learning_bot.repository.*;
+import com.lbt.telegram_learning_bot.service.*;
+import com.lbt.telegram_learning_bot.web.dto.WebDtos.*;
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.RequiredArgsConstructor;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.*;
+
+import static com.lbt.telegram_learning_bot.util.Constants.*;
+
+@RestController
+@RequestMapping("/api")
+@RequiredArgsConstructor
+public class StudyWebController {
+
+    private final NavigationService navigationService;
+    private final UserSettingsService userSettingsService;
+    private final UserProgressCleanupService cleanupService;
+    private final AccountLinkService accountLinkService;
+    private final CourseRepository courseRepository;
+    private final UserProgressRepository userProgressRepository;
+    private final AnswerOptionRepository answerOptionRepository;
+    private final QuestionImageRepository questionImageRepository;
+    private final LinkCodeRepository linkCodeRepository;
+    private final WebAuthService webAuthService;
+
+    @PostMapping("/study/answer")
+    @Transactional
+    public AnswerSubmitResponse submitAnswer(HttpServletRequest request, @RequestBody AnswerSubmitRequest req) {
+        Long userId = principal(request).userId();
+        if (req == null || req.questionId() == null || req.optionId() == null) {
+            throw new IllegalArgumentException("Не указан вопрос или вариант ответа");
+        }
+
+        Question question = navigationService.getQuestion(req.questionId())
+                .orElseThrow(() -> new NoSuchElementException("Вопрос не найден"));
+        AnswerOption chosen = answerOptionRepository.findById(req.optionId())
+                .orElseThrow(() -> new NoSuchElementException("Вариант ответа не найден"));
+        if (!chosen.getQuestion().getId().equals(question.getId())) {
+            throw new IllegalArgumentException("Вариант ответа не относится к данному вопросу");
+        }
+
+        List<AnswerOption> allOptions = navigationService.getAnswerOptionsForQuestion(question.getId());
+        Long correctOptionId = allOptions.stream()
+                .filter(o -> Boolean.TRUE.equals(o.getIsCorrect()))
+                .map(AnswerOption::getId)
+                .findFirst()
+                .orElse(null);
+
+        boolean correct = Boolean.TRUE.equals(chosen.getIsCorrect());
+        navigationService.recordStudyAction(userId, question.getBlock().getTopic().getId());
+        navigationService.saveAnswerProgress(userId, question.getId(), correct, req.learningMode());
+
+        if (correct) {
+            navigationService.clearMistake(userId, question.getId());
+        } else {
+            navigationService.recordMistake(userId, question.getId());
+        }
+
+        boolean showExpl = Boolean.TRUE.equals(userSettingsService.getSettings(userId).getShowExplanations());
+        return new AnswerSubmitResponse(correct, correctOptionId, showExpl ? question.getExplanation() : null);
+    }
+
+    @PostMapping("/study/test-complete")
+    @Transactional
+    public Map<String, Object> completeTest(HttpServletRequest request, @RequestBody TestCompleteRequest req) {
+        Long userId = principal(request).userId();
+        if (req == null || req.testType() == null || req.testId() == null) {
+            throw new IllegalArgumentException("Некорректные данные завершения теста");
+        }
+        String type = req.testType().toUpperCase();
+        if (!List.of(TEST_TYPE_TOPIC, TEST_TYPE_SECTION, TEST_TYPE_COURSE).contains(type)) {
+            throw new IllegalArgumentException("Недопустимый тип теста");
+        }
+        int correct = Math.max(0, req.correctCount());
+        int wrong = Math.max(0, req.wrongCount());
+        navigationService.saveTestResult(userId, type, req.testId(), correct, wrong);
+        return Map.of("saved", true, "correctCount", correct, "wrongCount", wrong);
+    }
+
+    @GetMapping("/study/mistakes")
+    @Transactional(readOnly = true)
+    public List<QuestionDto> getMistakes(HttpServletRequest request) {
+        Long userId = principal(request).userId();
+        boolean shuffle = Boolean.TRUE.equals(userSettingsService.getSettings(userId).getShuffleOptions());
+        return navigationService.getMistakeQuestions(userId).stream()
+                .map(q -> {
+                    List<AnswerOption> opts = new ArrayList<>(navigationService.getAnswerOptionsForQuestion(q.getId()));
+                    if (shuffle) Collections.shuffle(opts);
+                    List<ImageDto> imgs = questionImageRepository.findByQuestionIdOrderByOrderIndexAsc(q.getId()).stream()
+                            .map(img -> {
+                                boolean hasFile = img.getFilePath() != null && !img.getFilePath().isBlank();
+                                return new ImageDto(img.getId(), "question", img.getDescription(), hasFile,
+                                        hasFile ? "/api/images/question/" + img.getId() : null);
+                            })
+                            .toList();
+                    return new QuestionDto(
+                            q.getId(),
+                            q.getBlock().getId(),
+                            "Блок " + (q.getBlock().getOrderIndex() + 1),
+                            q.getBlock().getTopic().getTitle(),
+                            q.getText(),
+                            imgs,
+                            opts.stream().map(o -> new AnswerOptionDto(o.getId(), o.getText(), o.getOrderIndex())).toList()
+                    );
+                })
+                .toList();
+    }
+
+    @GetMapping("/stats")
+    @Transactional(readOnly = true)
+    public StatsDto getStats(HttpServletRequest request) {
+        Long userId = principal(request).userId();
+        List<Course> courses = courseRepository.findAll();
+        List<Long> courseIds = courses.stream().map(Course::getId).toList();
+        Map<Long, Long> totalMap = courseRepository.countQuestionsByCourseIds(courseIds);
+        Map<Long, Long> answeredMap = new HashMap<>();
+        if (!courseIds.isEmpty()) {
+            for (Object[] row : userProgressRepository.countDistinctAnsweredQuestionsByUserAndCourses(userId, courseIds)) {
+                answeredMap.put((Long) row[0], (Long) row[1]);
+            }
+        }
+        Map<Long, String> statuses = navigationService.getCourseStatusesForUser(userId, courseIds);
+
+        List<CourseProgressRowDto> rows = new ArrayList<>();
+        for (Course c : courses) {
+            long total = totalMap.getOrDefault(c.getId(), 0L);
+            if (total == 0) continue;
+            long answered = answeredMap.getOrDefault(c.getId(), 0L);
+            int percent = (int) Math.round(answered * 100.0 / total);
+            rows.add(new CourseProgressRowDto(
+                    c.getId(),
+                    c.getTitle(),
+                    percent,
+                    answered,
+                    total,
+                    statuses.getOrDefault(c.getId(), EMOJI_NOT_STARTED)
+            ));
+        }
+
+        return new StatsDto(
+                navigationService.getTotalStartedCourses(userId),
+                navigationService.getCompletedCoursesCount(userId),
+                navigationService.getHardestCourse(userId),
+                navigationService.getTotalStudySecondsForUser(userId),
+                navigationService.getMistakeQuestions(userId).size(),
+                rows
+        );
+    }
+
+    @GetMapping("/settings")
+    public UserSettingsDto getSettings(HttpServletRequest request) {
+        Long userId = principal(request).userId();
+        return toSettingsDto(userSettingsService.getSettings(userId));
+    }
+
+    @PutMapping("/settings")
+    public UserSettingsDto updateSettings(HttpServletRequest request, @RequestBody UserSettingsDto dto) {
+        Long userId = principal(request).userId();
+        userSettingsService.updateSettings(userId, s -> {
+            s.setShuffleOptions(dto.shuffleOptions());
+            s.setPageSize(Math.max(1, Math.min(dto.pageSize(), 50)));
+            s.setTestQuestionsPerBlock(Math.max(1, Math.min(dto.testQuestionsPerBlock(), 20)));
+            s.setShowExplanations(dto.showExplanations());
+            s.setIncludeQuestionsInPdf(dto.includeQuestionsInPdf());
+        });
+        return toSettingsDto(userSettingsService.getSettings(userId));
+    }
+
+    @PostMapping("/settings/reset")
+    public Map<String, Object> resetProgress(HttpServletRequest request) {
+        Long userId = principal(request).userId();
+        cleanupService.deleteAllUserData(userId);
+        return Map.of("reset", true);
+    }
+
+    @GetMapping("/link/status")
+    public LinkStatusDto linkStatus(HttpServletRequest request) {
+        Long userId = principal(request).userId();
+        List<String> platforms = accountLinkService.getLinkedPlatforms(userId).stream()
+                .map(Platform::name).toList();
+        return new LinkStatusDto(platforms, accountLinkService.isLinkedToBothPlatforms(userId));
+    }
+
+    @PostMapping("/link/generate")
+    public LinkCodeGeneratedDto generateLink(HttpServletRequest request) {
+        Long userId = principal(request).userId();
+        List<Platform> linked = accountLinkService.getLinkedPlatforms(userId);
+        Platform issuer = linked.contains(Platform.TELEGRAM) ? Platform.TELEGRAM : Platform.VK;
+        String code = accountLinkService.generateLinkCode(userId, issuer);
+        return new LinkCodeGeneratedDto(code, LinkCode.EXPIRY_MINUTES);
+    }
+
+    @PostMapping("/link/claim-bot")
+    @Transactional
+    public WebAuthService.AuthSessionResult linkWebAccountToBotCode(
+            HttpServletRequest request,
+            @RequestBody CodeLoginRequest req
+    ) {
+        WebAuthService.WebPrincipal current = principal(request);
+        String code = req != null ? req.code() : null;
+        if (code == null || code.isBlank()) {
+            throw new IllegalArgumentException("Введите 6-значный код из бота");
+        }
+        String normalized = code.trim().toUpperCase();
+        LinkCode linkCode = linkCodeRepository.findByCodeAndUsedFalse(normalized)
+                .orElseThrow(() -> new IllegalArgumentException("Код не найден или уже использован"));
+        if (linkCode.isExpired()) {
+            linkCodeRepository.delete(linkCode);
+            throw new IllegalArgumentException("Срок действия кода истёк");
+        }
+        Long botInternalId = linkCode.getIssuerInternalUserId();
+        if (!botInternalId.equals(current.userId()) && current.userId() < 0) {
+            accountLinkService.resolveConflictMerge(
+                    botInternalId,
+                    current.userId(),
+                    botInternalId,
+                    normalized,
+                    linkCode.getIssuerPlatform(),
+                    botInternalId
+            );
+        } else {
+            linkCode.setUsed(true);
+            linkCodeRepository.save(linkCode);
+        }
+        List<String> platforms = accountLinkService.getLinkedPlatforms(botInternalId).stream()
+                .map(Platform::name).toList();
+        String newToken = webAuthService.issueToken(botInternalId, current.name(), current.admin());
+        return new WebAuthService.AuthSessionResult(newToken, botInternalId, current.name(), current.admin(), platforms);
+    }
+
+    private UserSettingsDto toSettingsDto(UserSettings s) {
+        return new UserSettingsDto(
+                Boolean.TRUE.equals(s.getShuffleOptions()),
+                s.getPageSize() != null ? s.getPageSize() : 5,
+                s.getTestQuestionsPerBlock() != null ? s.getTestQuestionsPerBlock() : 2,
+                Boolean.TRUE.equals(s.getShowExplanations()),
+                Boolean.TRUE.equals(s.getIncludeQuestionsInPdf())
+        );
+    }
+
+    private WebAuthService.WebPrincipal principal(HttpServletRequest request) {
+        return (WebAuthService.WebPrincipal) request.getAttribute(WebAuthInterceptor.ATTR_PRINCIPAL);
+    }
+}
