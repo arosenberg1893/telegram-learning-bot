@@ -20,6 +20,8 @@ import { TestRunner } from './TestRunner';
 
 interface CoursesTabProps {
   previewMode: boolean;
+  showExplanations?: boolean;
+  onToggleShowExplanations?: (next: boolean) => void;
   onNotify: (msg: string) => void;
   onProgressChanged?: () => void;
 }
@@ -28,7 +30,7 @@ type ViewState =
   | { kind: 'list' }
   | { kind: 'course'; course: CourseDetail }
   | { kind: 'section'; section: SectionDetail }
-  | { kind: 'topic'; topic: TopicStudy; blockIdx: number }
+  | { kind: 'topic'; topic: TopicStudy; blockIdx: number; questionIdx: number; blockCompleted: boolean }
   | {
       kind: 'test';
       title: string;
@@ -38,13 +40,20 @@ type ViewState =
       back: () => void;
     };
 
-export function CoursesTab({ previewMode, onNotify, onProgressChanged }: CoursesTabProps) {
+export function CoursesTab({
+  previewMode,
+  showExplanations = false,
+  onToggleShowExplanations,
+  onNotify,
+  onProgressChanged,
+}: CoursesTabProps) {
   const [filter, setFilter] = useState<'all' | 'my'>('all');
   const [query, setQuery] = useState('');
   const [courses, setCourses] = useState<CourseSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<ViewState>({ kind: 'list' });
   const [blockAnswers, setBlockAnswers] = useState<Record<number, { selected: number; res: AnswerSubmitResponse }>>({});
+  const [submittingQuestionId, setSubmittingQuestionId] = useState<number | null>(null);
 
   const loadList = async (activeFilter = filter, activeQuery = query) => {
     setLoading(true);
@@ -97,7 +106,7 @@ export function CoursesTab({ previewMode, onNotify, onProgressChanged }: Courses
       const detail = previewMode ? PREVIEW_TOPICS[topicId] : await api.getTopic(topicId);
       if (detail) {
         setBlockAnswers({});
-        setView({ kind: 'topic', topic: detail, blockIdx: 0 });
+        setView({ kind: 'topic', topic: detail, blockIdx: 0, questionIdx: 0, blockCompleted: false });
       }
     } catch (err) {
       onNotify(err instanceof ApiError ? err.message : 'Не удалось открыть тему');
@@ -142,8 +151,30 @@ export function CoursesTab({ previewMode, onNotify, onProgressChanged }: Courses
     }
   };
 
-  const answerInlineQuestion = async (questionId: number, optionId: number) => {
-    if (blockAnswers[questionId]) return;
+  const advanceBlockQuestion = (questionsCount: number) => {
+    setView((prev) => {
+      if (prev.kind !== 'topic') return prev;
+      if (prev.questionIdx + 1 < questionsCount) {
+        return { ...prev, questionIdx: prev.questionIdx + 1, blockCompleted: false };
+      }
+      return { ...prev, blockCompleted: true };
+    });
+  };
+
+  const resetBlockQuestions = (questionIds: number[]) => {
+    setBlockAnswers((prev) => {
+      const next = { ...prev };
+      for (const id of questionIds) {
+        delete next[id];
+      }
+      return next;
+    });
+    setView((prev) => (prev.kind === 'topic' ? { ...prev, questionIdx: 0, blockCompleted: false } : prev));
+  };
+
+  const answerInlineQuestion = async (questionId: number, optionId: number, blockQuestionsCount: number) => {
+    if (blockAnswers[questionId] || submittingQuestionId === questionId) return;
+    setSubmittingQuestionId(questionId);
     try {
       let res: AnswerSubmitResponse;
       if (previewMode) {
@@ -158,8 +189,15 @@ export function CoursesTab({ previewMode, onNotify, onProgressChanged }: Courses
       }
       setBlockAnswers((prev) => ({ ...prev, [questionId]: { selected: optionId, res } }));
       onProgressChanged?.();
+
+      if (res.correct && !showExplanations) {
+        onNotify('✓ Верно!');
+        advanceBlockQuestion(blockQuestionsCount);
+      }
     } catch (err) {
       onNotify(err instanceof ApiError ? err.message : 'Не удалось проверить ответ');
+    } finally {
+      setSubmittingQuestionId(null);
     }
   };
 
@@ -184,6 +222,7 @@ export function CoursesTab({ previewMode, onNotify, onProgressChanged }: Courses
         title={view.title}
         questions={view.questions}
         learningMode={false}
+        showExplanations={showExplanations}
         testType={view.testType}
         testId={view.testId}
         previewMode={previewMode}
@@ -197,8 +236,11 @@ export function CoursesTab({ previewMode, onNotify, onProgressChanged }: Courses
   }
 
   if (view.kind === 'topic') {
-    const { topic, blockIdx } = view;
+    const { topic, blockIdx, questionIdx, blockCompleted } = view;
     const block = topic.blocks[blockIdx];
+    const switchBlock = (nextBlockIdx: number) => {
+      setView({ kind: 'topic', topic, blockIdx: nextBlockIdx, questionIdx: 0, blockCompleted: false });
+    };
     return (
       <div className="space-y-3">
         <div className="lbt-card">
@@ -243,7 +285,7 @@ export function CoursesTab({ previewMode, onNotify, onProgressChanged }: Courses
                   key={b.id}
                   type="button"
                   className={`lbt-btn text-xs px-3 py-1.5 min-h-[32px] tabular-nums ${i === blockIdx ? 'sel' : ''}`}
-                  onClick={() => setView({ kind: 'topic', topic, blockIdx: i })}
+                  onClick={() => switchBlock(i)}
                 >
                   Блок {i + 1}
                 </button>
@@ -280,17 +322,102 @@ export function CoursesTab({ previewMode, onNotify, onProgressChanged }: Courses
               </div>
             )}
 
-            {block.questions.length > 0 && (
-              <div className="pt-3 border-t border-[#2a3040] space-y-3">
-                <div className="text-xs font-bold uppercase tracking-wider text-[#8b94a8] flex items-center gap-2">
-                  <NeonIcon name="check-circle" color="green" size={14} />
-                  Вопросы для самопроверки
-                </div>
-                {block.questions.map((q) => {
-                  const answered = blockAnswers[q.id];
-                  return (
+            {block.questions.length > 0 && (() => {
+              const safeIdx = Math.min(questionIdx, block.questions.length - 1);
+              const q = block.questions[safeIdx];
+              const answered = q ? blockAnswers[q.id] : undefined;
+              const isLastQuestion = safeIdx + 1 >= block.questions.length;
+              const correctInBlock = block.questions.filter((bq) => blockAnswers[bq.id]?.res.correct).length;
+              const progressPct = blockCompleted
+                ? 100
+                : Math.round(((safeIdx + (answered ? 1 : 0)) / block.questions.length) * 100);
+
+              return (
+                <div className="pt-3 border-t border-[#2a3040] space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-bold uppercase tracking-wider text-[#8b94a8] flex items-center gap-2 tabular-nums">
+                      <NeonIcon name="check-circle" color="green" size={14} />
+                      {blockCompleted
+                        ? `Вопросы блока пройдены (${correctInBlock} из ${block.questions.length} верно)`
+                        : `Вопрос ${safeIdx + 1} из ${block.questions.length}`}
+                    </div>
+                    {onToggleShowExplanations && (
+                      <label className="flex items-center gap-2 text-[11px] text-[#8b94a8] cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          className="lbt-chk"
+                          style={{ width: 15, height: 15 }}
+                          checked={showExplanations}
+                          onChange={(e) => onToggleShowExplanations(e.target.checked)}
+                        />
+                        <span>Пояснение при верном ответе</span>
+                      </label>
+                    )}
+                  </div>
+
+                  <div className="h-1.5 w-full bg-[#232937] rounded-full overflow-hidden">
+                    <div
+                      className="h-full transition-all duration-300"
+                      style={{
+                        width: `${progressPct}%`,
+                        background: 'linear-gradient(90deg, var(--accent), var(--accent2))',
+                      }}
+                    />
+                  </div>
+
+                  {blockCompleted ? (
+                    <div className="svc-card space-y-3">
+                      <div className="flex items-center gap-2.5">
+                        <NeonIcon
+                          name="check-circle"
+                          color={correctInBlock === block.questions.length ? 'green' : 'cyan'}
+                          size={20}
+                        />
+                        <div>
+                          <div className="text-sm font-semibold text-[#e8ecf3]">
+                            Все вопросы блока завершены
+                          </div>
+                          <div className="text-xs text-[#8b94a8] tabular-nums">
+                            Правильных ответов: {correctInBlock} из {block.questions.length}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="lbt-btn text-xs"
+                        onClick={() => resetBlockQuestions(block.questions.map((bq) => bq.id))}
+                      >
+                        <NeonIcon name="refresh" color="cyan" size={14} />
+                        Пройти вопросы блока заново
+                      </button>
+                    </div>
+                  ) : (
                     <div key={q.id} className="svc-card space-y-2.5">
-                      <div className="text-sm font-semibold text-[#e8ecf3] whitespace-pre-wrap leading-relaxed">{q.text}</div>
+                      <div className="text-sm font-semibold text-[#e8ecf3] whitespace-pre-wrap leading-relaxed">
+                        {q.text}
+                      </div>
+
+                      {q.images && q.images.filter((img) => img.hasFile && img.url).length > 0 && (
+                        <div className="space-y-2">
+                          {q.images
+                            .filter((img) => img.hasFile && img.url)
+                            .map((img) => (
+                              <figure key={img.id} className="bg-[#0d0f14] border border-[#2a3040] rounded-xl p-2">
+                                <img
+                                  src={img.url!}
+                                  alt={img.description || 'Иллюстрация'}
+                                  className="max-h-64 mx-auto rounded-lg"
+                                />
+                                {img.description && (
+                                  <figcaption className="text-xs text-[#8b94a8] text-center mt-1.5">
+                                    {img.description}
+                                  </figcaption>
+                                )}
+                              </figure>
+                            ))}
+                        </div>
+                      )}
+
                       <div className="space-y-1.5">
                         {q.options.map((opt) => {
                           const isChosen = answered?.selected === opt.id;
@@ -305,39 +432,65 @@ export function CoursesTab({ previewMode, onNotify, onProgressChanged }: Courses
                             <button
                               key={opt.id}
                               type="button"
-                              disabled={Boolean(answered)}
+                              disabled={Boolean(answered) || submittingQuestionId === q.id}
                               className={cls}
-                              onClick={() => answerInlineQuestion(q.id, opt.id)}
+                              onClick={() => answerInlineQuestion(q.id, opt.id, block.questions.length)}
                             >
                               <span className="whitespace-pre-wrap">{opt.text}</span>
                             </button>
                           );
                         })}
                       </div>
+
                       {answered && (
                         <div
-                          className={`p-2.5 rounded-lg text-xs border ${
+                          className={`p-3 rounded-lg text-xs border space-y-2.5 ${
                             answered.res.correct
                               ? 'border-[#22c55e]/40 bg-[#22c55e]/10 text-[#bbf7d0]'
                               : 'border-[#ef4444]/40 bg-[#ef4444]/10 text-[#fecaca]'
                           }`}
                         >
-                          <b>{answered.res.correct ? 'Верно!' : 'Неверно.'}</b>{' '}
-                          {answered.res.explanation && <span className="whitespace-pre-wrap">{answered.res.explanation}</span>}
+                          <div className="font-bold flex items-center gap-1.5">
+                            <NeonIcon
+                              name={answered.res.correct ? 'check-circle' : 'x-circle'}
+                              color={answered.res.correct ? 'green' : 'red'}
+                              size={15}
+                            />
+                            {answered.res.correct ? 'Верно!' : 'Неверно.'}
+                          </div>
+                          {answered.res.explanation ? (
+                            <div className="text-[#e8ecf3]/90 whitespace-pre-wrap leading-relaxed">
+                              {answered.res.explanation}
+                            </div>
+                          ) : !answered.res.correct ? (
+                            <div className="text-[#e8ecf3]/80">
+                              Правильный вариант выделен зелёным цветом выше.
+                            </div>
+                          ) : null}
+                          <div>
+                            <button
+                              type="button"
+                              className="lbt-btn primary text-xs"
+                              onClick={() => advanceBlockQuestion(block.questions.length)}
+                            >
+                              <NeonIcon name="chevron-right" color="cyan" size={14} />
+                              {isLastQuestion ? 'Завершить вопросы блока' : 'Следующий вопрос'}
+                            </button>
+                          </div>
                         </div>
                       )}
                     </div>
-                  );
-                })}
-              </div>
-            )}
+                  )}
+                </div>
+              );
+            })()}
 
             <div className="flex items-center justify-between pt-2">
               <button
                 type="button"
                 className="lbt-btn text-xs"
                 disabled={blockIdx === 0}
-                onClick={() => setView({ kind: 'topic', topic, blockIdx: blockIdx - 1 })}
+                onClick={() => switchBlock(blockIdx - 1)}
               >
                 <NeonIcon name="chevron-left" color="cyan" size={14} />
                 Предыдущий блок
@@ -346,7 +499,7 @@ export function CoursesTab({ previewMode, onNotify, onProgressChanged }: Courses
                 <button
                   type="button"
                   className="lbt-btn primary text-xs"
-                  onClick={() => setView({ kind: 'topic', topic, blockIdx: blockIdx + 1 })}
+                  onClick={() => switchBlock(blockIdx + 1)}
                 >
                   Следующий блок
                   <NeonIcon name="chevron-right" color="cyan" size={14} />

@@ -64,7 +64,8 @@ public class StudyWebController {
         }
 
         boolean showExpl = Boolean.TRUE.equals(userSettingsService.getSettings(userId).getShowExplanations());
-        return new AnswerSubmitResponse(correct, correctOptionId, showExpl ? question.getExplanation() : null);
+        String explanation = (!correct || showExpl) ? question.getExplanation() : null;
+        return new AnswerSubmitResponse(correct, correctOptionId, explanation);
     }
 
     @PostMapping("/study/test-complete")

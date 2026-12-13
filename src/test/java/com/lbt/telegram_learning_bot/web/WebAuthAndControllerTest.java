@@ -62,6 +62,9 @@ class WebAuthAndControllerTest {
     @Mock private ZipCourseImportService zipCourseImportService;
     @Mock private ImageStorageService imageStorageService;
     @Mock private BackupService backupService;
+    @Mock private UserProgressCleanupService cleanupService;
+    @Mock private UserProgressRepository userProgressRepository;
+    @Mock private AnswerOptionRepository answerOptionRepository;
 
     @TempDir Path tempDir;
 
@@ -301,5 +304,63 @@ class WebAuthAndControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.admin").value(true))
                 .andExpect(jsonPath("$.name").value("Супер Админ"));
+    }
+
+    @Test
+    @DisplayName("StudyWebController always returns explanation on wrong answer and respects showExplanations on right answer")
+    void submitAnswerExplanationPolicy() {
+        StudyWebController controller = new StudyWebController(
+                navigationService, userSettingsService, cleanupService, accountLinkService,
+                courseRepository, userProgressRepository, answerOptionRepository,
+                questionImageRepository, linkCodeRepository, authService
+        );
+
+        Topic topic = new Topic();
+        topic.setId(5L);
+        Block block = new Block();
+        block.setId(9L);
+        block.setTopic(topic);
+        Question q = new Question();
+        q.setId(42L);
+        q.setBlock(block);
+        q.setExplanation("Детальный разбор вопроса");
+
+        AnswerOption correctOpt = new AnswerOption();
+        correctOpt.setId(101L);
+        correctOpt.setQuestion(q);
+        correctOpt.setIsCorrect(true);
+
+        AnswerOption wrongOpt = new AnswerOption();
+        wrongOpt.setId(102L);
+        wrongOpt.setQuestion(q);
+        wrongOpt.setIsCorrect(false);
+
+        when(navigationService.getQuestion(42L)).thenReturn(Optional.of(q));
+        when(answerOptionRepository.findById(101L)).thenReturn(Optional.of(correctOpt));
+        when(answerOptionRepository.findById(102L)).thenReturn(Optional.of(wrongOpt));
+        when(navigationService.getAnswerOptionsForQuestion(42L)).thenReturn(List.of(correctOpt, wrongOpt));
+
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setAttribute(WebAuthInterceptor.ATTR_PRINCIPAL, new WebAuthService.WebPrincipal(77L, "Ученик", false));
+
+        UserSettings settings = new UserSettings();
+        settings.setShowExplanations(false);
+        when(userSettingsService.getSettings(77L)).thenReturn(settings);
+
+        // Correct + showExplanations=false -> explanation omitted for instant transition
+        var rightHidden = controller.submitAnswer(req, new com.lbt.telegram_learning_bot.web.dto.WebDtos.AnswerSubmitRequest(42L, 101L, true));
+        assertThat(rightHidden.correct()).isTrue();
+        assertThat(rightHidden.explanation()).isNull();
+
+        // Wrong + showExplanations=false -> explanation ALWAYS returned
+        var wrongShown = controller.submitAnswer(req, new com.lbt.telegram_learning_bot.web.dto.WebDtos.AnswerSubmitRequest(42L, 102L, true));
+        assertThat(wrongShown.correct()).isFalse();
+        assertThat(wrongShown.explanation()).isEqualTo("Детальный разбор вопроса");
+
+        // Correct + showExplanations=true -> explanation returned
+        settings.setShowExplanations(true);
+        var rightShown = controller.submitAnswer(req, new com.lbt.telegram_learning_bot.web.dto.WebDtos.AnswerSubmitRequest(42L, 101L, true));
+        assertThat(rightShown.correct()).isTrue();
+        assertThat(rightShown.explanation()).isEqualTo("Детальный разбор вопроса");
     }
 }

@@ -20,6 +20,6 @@ public class UserSettings {
     private Boolean shuffleOptions = true;          // перемешивать варианты ответов
     private Integer pageSize = 5;                   // количество элементов на странице
     private Integer testQuestionsPerBlock = 2;      // вопросов на блок в тестах раздела/курса
-    private Boolean showExplanations = true;        // показывать пояснения после ответа
+    private Boolean showExplanations = false;       // показывать пояснения при правильном ответе
     private Boolean includeQuestionsInPdf = true;  // включать вопросы и ответы в экспорт PDF
 }

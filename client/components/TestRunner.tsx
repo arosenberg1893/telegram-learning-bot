@@ -8,6 +8,7 @@ interface TestRunnerProps {
   title: string;
   questions: QuestionItem[];
   learningMode: boolean;
+  showExplanations?: boolean;
   testType?: 'TOPIC' | 'SECTION' | 'COURSE';
   testId?: number;
   previewMode: boolean;
@@ -20,6 +21,7 @@ export function TestRunner({
   title,
   questions,
   learningMode,
+  showExplanations = false,
   testType,
   testId,
   previewMode,
@@ -55,6 +57,24 @@ export function TestRunner({
 
   const current = questions[idx];
 
+  const advanceOrFinish = async (finalCorrect: number, finalWrong: number) => {
+    if (idx + 1 < questions.length) {
+      setIdx((i) => i + 1);
+      setSelectedOptionId(null);
+      setFeedback(null);
+      return;
+    }
+
+    setFinished(true);
+    if (testType && testId && !previewMode) {
+      try {
+        await api.completeTest(testType, testId, finalCorrect, finalWrong);
+      } catch (err) {
+        onNotify(err instanceof ApiError ? err.message : 'Не удалось сохранить итог теста');
+      }
+    }
+  };
+
   const handleAnswer = async (optionId: number) => {
     if (feedback || submitting) return;
     setSelectedOptionId(optionId);
@@ -72,13 +92,24 @@ export function TestRunner({
       } else {
         res = await api.submitAnswer(current.id, optionId, learningMode);
       }
-      setFeedback(res);
+
+      const nextCorrect = res.correct ? correctCount + 1 : correctCount;
+      const nextWrong = res.correct ? wrongCount : wrongCount + 1;
+
       if (res.correct) {
-        setCorrectCount((c) => c + 1);
+        setCorrectCount(nextCorrect);
         onMistakeResolved?.(current.id);
       } else {
-        setWrongCount((w) => w + 1);
+        setWrongCount(nextWrong);
       }
+
+      if (res.correct && !showExplanations) {
+        onNotify('✓ Верно!');
+        await advanceOrFinish(nextCorrect, nextWrong);
+        return;
+      }
+
+      setFeedback(res);
     } catch (err) {
       onNotify(err instanceof ApiError ? err.message : 'Ошибка проверки ответа');
     } finally {
@@ -87,21 +118,7 @@ export function TestRunner({
   };
 
   const handleNext = async () => {
-    if (idx + 1 < questions.length) {
-      setIdx((i) => i + 1);
-      setSelectedOptionId(null);
-      setFeedback(null);
-      return;
-    }
-
-    setFinished(true);
-    if (testType && testId && !previewMode) {
-      try {
-        await api.completeTest(testType, testId, correctCount, wrongCount);
-      } catch (err) {
-        onNotify(err instanceof ApiError ? err.message : 'Не удалось сохранить итог теста');
-      }
-    }
+    await advanceOrFinish(correctCount, wrongCount);
   };
 
   if (finished) {

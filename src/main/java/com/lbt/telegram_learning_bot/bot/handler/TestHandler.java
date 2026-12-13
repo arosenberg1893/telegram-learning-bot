@@ -278,8 +278,7 @@ public class TestHandler extends BaseHandler {
         // Для остальных случаев: показываем объяснение, если:
         //   - неверный ответ (в любом режиме)
         //   - режим изучения (всегда показываем объяснение)
-        boolean showExplanation = settings.getShowExplanations() &&
-                (!correct || !context.isTestMode());
+        boolean showExplanation = !correct || (Boolean.TRUE.equals(settings.getShowExplanations()) && !context.isTestMode());
 
         if (showExplanation) {
             String explanation = getExplanationForCurrentQuestion(context);

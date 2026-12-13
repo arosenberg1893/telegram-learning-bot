@@ -9,8 +9,8 @@ import { RunnerTab } from './components/RunnerTab';
 import { SettingsTab } from './components/SettingsTab';
 import { Sidebar } from './components/Sidebar';
 import { StatsTab } from './components/StatsTab';
-import { PREVIEW_ADMIN_OVERVIEW, PREVIEW_STATS } from './previewData';
-import type { AdminOverview, AuthSession, StatsData } from './types';
+import { PREVIEW_ADMIN_OVERVIEW, PREVIEW_SETTINGS, PREVIEW_STATS } from './previewData';
+import type { AdminOverview, AuthSession, StatsData, UserSettingsData } from './types';
 
 type TabId = 'courses' | 'mistakes' | 'stats' | 'settings' | 'admin' | 'runner';
 
@@ -29,6 +29,7 @@ export default function App() {
 
   const [stats, setStats] = useState<StatsData | null>(null);
   const [adminOverview, setAdminOverview] = useState<AdminOverview | null>(null);
+  const [userSettings, setUserSettings] = useState<UserSettingsData>(PREVIEW_SETTINGS);
   const [toast, setToast] = useState<string | null>(null);
 
   const notify = useCallback((msg: string) => {
@@ -74,6 +75,7 @@ export default function App() {
       return;
     }
     api.getStats().then(setStats).catch(() => {});
+    api.getSettings().then(setUserSettings).catch(() => {});
     if (session.admin) {
       api
         .adminOverview()
@@ -91,6 +93,33 @@ export default function App() {
     refreshSidebar();
   }, [refreshSidebar]);
 
+  const handleToggleShowExplanations = useCallback(
+    async (nextValue: boolean) => {
+      const updated = { ...userSettings, showExplanations: nextValue };
+      setUserSettings(updated);
+      if (previewMode) {
+        notify(
+          nextValue
+            ? 'Пояснения при верном ответе включены'
+            : 'Включён мгновенный переход при верном ответе'
+        );
+        return;
+      }
+      try {
+        const saved = await api.updateSettings(updated);
+        setUserSettings(saved);
+        notify(
+          saved.showExplanations
+            ? 'Пояснения при верном ответе включены'
+            : 'Включён мгновенный переход при верном ответе'
+        );
+      } catch {
+        notify('Не удалось сохранить настройку');
+      }
+    },
+    [userSettings, previewMode, notify]
+  );
+
   const handleAuthenticated = (s: AuthSession) => {
     setAuthToken(s.token);
     setPreviewMode(false);
@@ -101,6 +130,7 @@ export default function App() {
   const handleEnterPreview = (asAdmin: boolean) => {
     setAuthToken(null);
     setPreviewMode(true);
+    setUserSettings(PREVIEW_SETTINGS);
     setSession({
       token: 'preview',
       userId: asAdmin ? -1 : -2,
@@ -117,6 +147,7 @@ export default function App() {
     setSession(null);
     setStats(null);
     setAdminOverview(null);
+    setUserSettings(PREVIEW_SETTINGS);
     setActiveTab('courses');
   };
 

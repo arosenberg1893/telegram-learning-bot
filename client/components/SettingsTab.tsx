@@ -8,10 +8,11 @@ interface SettingsTabProps {
   previewMode: boolean;
   session: AuthSession;
   onSessionUpdate: (s: AuthSession) => void;
+  onSettingsChanged?: (s: UserSettingsData) => void;
   onNotify: (msg: string) => void;
 }
 
-export function SettingsTab({ previewMode, session, onSessionUpdate, onNotify }: SettingsTabProps) {
+export function SettingsTab({ previewMode, session, onSessionUpdate, onSettingsChanged, onNotify }: SettingsTabProps) {
   const [settings, setSettings] = useState<UserSettingsData>(PREVIEW_SETTINGS);
   const [linkStatus, setLinkStatus] = useState<LinkStatus>({ platforms: session.platforms, linkedBoth: false });
   const [generatedCode, setGeneratedCode] = useState<{ code: string; expiresMinutes: number } | null>(null);
@@ -21,13 +22,17 @@ export function SettingsTab({ previewMode, session, onSessionUpdate, onNotify }:
 
   useEffect(() => {
     if (previewMode) return;
-    api.getSettings().then(setSettings).catch(() => {});
+    api.getSettings().then((loaded) => {
+      setSettings(loaded);
+      onSettingsChanged?.(loaded);
+    }).catch(() => {});
     api.getLinkStatus().then(setLinkStatus).catch(() => {});
   }, [previewMode]);
 
   const saveSettings = async (next: UserSettingsData) => {
     setSettings(next);
     if (previewMode) {
+      onSettingsChanged?.(next);
       onNotify('Настройки обновлены в предпросмотре');
       return;
     }
@@ -35,6 +40,7 @@ export function SettingsTab({ previewMode, session, onSessionUpdate, onNotify }:
     try {
       const saved = await api.updateSettings(next);
       setSettings(saved);
+      onSettingsChanged?.(saved);
       onNotify('Настройки сохранены');
     } catch (err) {
       onNotify(err instanceof ApiError ? err.message : 'Ошибка сохранения настроек');
@@ -121,8 +127,10 @@ export function SettingsTab({ previewMode, session, onSessionUpdate, onNotify }:
         <label className="metric-row cursor-pointer">
           <NeonIcon name="file-text" color="cyan" size={16} />
           <div className="flex-1">
-            <div className="text-sm font-medium text-[#e8ecf3]">Показывать пояснения после ответа</div>
-            <div className="text-xs text-[#8b94a8]">Отображать разбор сразу после выбора варианта</div>
+            <div className="text-sm font-medium text-[#e8ecf3]">Показывать пояснения при правильном ответе</div>
+            <div className="text-xs text-[#8b94a8]">
+              Если выключено — моментальный переход к следующему вопросу при верном ответе (при ошибке пояснение показывается всегда)
+            </div>
           </div>
           <input
             type="checkbox"

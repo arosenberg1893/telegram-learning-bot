@@ -366,7 +366,7 @@ export const PREVIEW_SETTINGS: UserSettingsData = {
   shuffleOptions: true,
   pageSize: 5,
   testQuestionsPerBlock: 2,
-  showExplanations: true,
+  showExplanations: false,
   includeQuestionsInPdf: true,
 };
 

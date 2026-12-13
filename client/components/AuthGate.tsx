@@ -399,7 +399,7 @@ export function AuthGate({
                         rel="noreferrer"
                         className="text-xs text-[#4fc3f7] hover:underline inline-flex items-center gap-1"
                       >
-                        <NeonIcon name="send" color="cyan" size={12} />
+                        <NeonIcon name="bot" color="cyan" size={12} />
                         Открыть бота @{telegramBotUsername} в Telegram
                       </a>
                     </div>

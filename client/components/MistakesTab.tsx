@@ -7,12 +7,14 @@ import { TestRunner } from './TestRunner';
 
 interface MistakesTabProps {
   previewMode: boolean;
+  showExplanations?: boolean;
   onNotify: (msg: string) => void;
   onProgressChanged?: () => void;
 }
 
-export function MistakesTab({ previewMode, onNotify, onProgressChanged }: MistakesTabProps) {
+export function MistakesTab({ previewMode, showExplanations = false, onNotify, onProgressChanged }: MistakesTabProps) {
   const [mistakes, setMistakes] = useState<QuestionItem[]>([]);
+  const [practiceQuestions, setPracticeQuestions] = useState<QuestionItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [practicing, setPracticing] = useState(false);
 
@@ -36,8 +38,9 @@ export function MistakesTab({ previewMode, onNotify, onProgressChanged }: Mistak
     return (
       <TestRunner
         title="Работа над ошибками"
-        questions={mistakes}
+        questions={practiceQuestions}
         learningMode={true}
+        showExplanations={showExplanations}
         previewMode={previewMode}
         onMistakeResolved={(qid) => {
           setMistakes((prev) => prev.filter((m) => m.id !== qid));
@@ -65,7 +68,14 @@ export function MistakesTab({ previewMode, onNotify, onProgressChanged }: Mistak
             Обновить
           </button>
           {mistakes.length > 0 && (
-            <button type="button" className="lbt-btn primary text-xs" onClick={() => setPracticing(true)}>
+            <button
+              type="button"
+              className="lbt-btn primary text-xs"
+              onClick={() => {
+                setPracticeQuestions(mistakes);
+                setPracticing(true);
+              }}
+            >
               <NeonIcon name="play" color="cyan" size={14} />
               Исправить ошибки
             </button>
