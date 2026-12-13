@@ -125,18 +125,44 @@ export function SettingsTab({ previewMode, session, onSessionUpdate, onSettingsC
         </label>
 
         <label className="metric-row cursor-pointer">
-          <NeonIcon name="file-text" color="cyan" size={16} />
+          <NeonIcon name="zap" color="cyan" size={16} />
           <div className="flex-1">
-            <div className="text-sm font-medium text-[#e8ecf3]">Показывать пояснения при правильном ответе</div>
+            <div className="text-sm font-medium text-[#e8ecf3]">
+              Сразу переходить к следующему вопросу при правильном ответе
+            </div>
             <div className="text-xs text-[#8b94a8]">
-              Если выключено — моментальный переход к следующему вопросу при верном ответе (при ошибке пояснение показывается всегда)
+              Если выключено — пояснение показывается всегда (даже при верном ответе), переход вручную. При ошибке пояснение показывается всегда.
             </div>
           </div>
           <input
             type="checkbox"
             className="lbt-chk"
-            checked={settings.showExplanations}
-            onChange={(e) => saveSettings({ ...settings, showExplanations: e.target.checked })}
+            checked={settings.autoNextOnCorrect}
+            onChange={(e) =>
+              saveSettings({
+                ...settings,
+                autoNextOnCorrect: e.target.checked,
+                showExplanations: !e.target.checked,
+              })
+            }
+          />
+        </label>
+
+        <label className="metric-row cursor-pointer">
+          <NeonIcon name="layers" color="purple" size={16} />
+          <div className="flex-1">
+            <div className="text-sm font-medium text-[#e8ecf3]">
+              Сразу переходить к следующему блоку после последнего вопроса
+            </div>
+            <div className="text-xs text-[#8b94a8]">
+              После завершения последнего вопроса текущего блока автоматически открывать следующий блок темы (иначе остаётся экран итогов блока).
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            className="lbt-chk"
+            checked={settings.autoNextBlock}
+            onChange={(e) => saveSettings({ ...settings, autoNextBlock: e.target.checked })}
           />
         </label>
 

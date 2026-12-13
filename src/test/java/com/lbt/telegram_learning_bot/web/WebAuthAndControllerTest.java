@@ -307,7 +307,7 @@ class WebAuthAndControllerTest {
     }
 
     @Test
-    @DisplayName("StudyWebController always returns explanation on wrong answer and respects showExplanations on right answer")
+    @DisplayName("StudyWebController always returns explanation on wrong answer and respects autoNextOnCorrect on right answer")
     void submitAnswerExplanationPolicy() {
         StudyWebController controller = new StudyWebController(
                 navigationService, userSettingsService, cleanupService, accountLinkService,
@@ -345,21 +345,21 @@ class WebAuthAndControllerTest {
                 new WebAuthService.WebPrincipal(77L, "Ученик", false, Instant.now().plusSeconds(3600).getEpochSecond()));
 
         UserSettings settings = new UserSettings();
-        settings.setShowExplanations(false);
+        settings.setAutoNextOnCorrect(true);
         when(userSettingsService.getSettings(77L)).thenReturn(settings);
 
-        // Correct + showExplanations=false -> explanation omitted for instant transition
+        // Correct + autoNextOnCorrect=true -> explanation omitted for instant transition
         var rightHidden = controller.submitAnswer(req, new com.lbt.telegram_learning_bot.web.dto.WebDtos.AnswerSubmitRequest(42L, 101L, true));
         assertThat(rightHidden.correct()).isTrue();
         assertThat(rightHidden.explanation()).isNull();
 
-        // Wrong + showExplanations=false -> explanation ALWAYS returned
+        // Wrong + autoNextOnCorrect=true -> explanation ALWAYS returned
         var wrongShown = controller.submitAnswer(req, new com.lbt.telegram_learning_bot.web.dto.WebDtos.AnswerSubmitRequest(42L, 102L, true));
         assertThat(wrongShown.correct()).isFalse();
         assertThat(wrongShown.explanation()).isEqualTo("Детальный разбор вопроса");
 
-        // Correct + showExplanations=true -> explanation returned
-        settings.setShowExplanations(true);
+        // Correct + autoNextOnCorrect=false -> explanation returned
+        settings.setAutoNextOnCorrect(false);
         var rightShown = controller.submitAnswer(req, new com.lbt.telegram_learning_bot.web.dto.WebDtos.AnswerSubmitRequest(42L, 101L, true));
         assertThat(rightShown.correct()).isTrue();
         assertThat(rightShown.explanation()).isEqualTo("Детальный разбор вопроса");

@@ -93,26 +93,25 @@ export default function App() {
     refreshSidebar();
   }, [refreshSidebar]);
 
-  const handleToggleShowExplanations = useCallback(
-    async (nextValue: boolean) => {
-      const updated = { ...userSettings, showExplanations: nextValue };
+  const handleUpdateAutoSettings = useCallback(
+    async (patch: Partial<Pick<UserSettingsData, 'autoNextOnCorrect' | 'autoNextBlock'>>) => {
+      const nextAutoQ = patch.autoNextOnCorrect ?? userSettings.autoNextOnCorrect;
+      const nextAutoB = patch.autoNextBlock ?? userSettings.autoNextBlock;
+      const updated: UserSettingsData = {
+        ...userSettings,
+        autoNextOnCorrect: nextAutoQ,
+        autoNextBlock: nextAutoB,
+        showExplanations: !nextAutoQ,
+      };
       setUserSettings(updated);
       if (previewMode) {
-        notify(
-          nextValue
-            ? 'Пояснения при верном ответе включены'
-            : 'Включён мгновенный переход при верном ответе'
-        );
+        notify('Настройки перехода обновлены');
         return;
       }
       try {
         const saved = await api.updateSettings(updated);
         setUserSettings(saved);
-        notify(
-          saved.showExplanations
-            ? 'Пояснения при верном ответе включены'
-            : 'Включён мгновенный переход при верном ответе'
-        );
+        notify('Настройки перехода сохранены');
       } catch {
         notify('Не удалось сохранить настройку');
       }
@@ -236,10 +235,22 @@ export default function App() {
           <div className="layout">
             <main className="layout-main">
               {activeTab === 'courses' && (
-                <CoursesTab previewMode={previewMode} onNotify={notify} onProgressChanged={refreshSidebar} />
+                <CoursesTab
+                  previewMode={previewMode}
+                  autoNextOnCorrect={userSettings.autoNextOnCorrect}
+                  autoNextBlock={userSettings.autoNextBlock}
+                  onUpdateAutoSettings={handleUpdateAutoSettings}
+                  onNotify={notify}
+                  onProgressChanged={refreshSidebar}
+                />
               )}
               {activeTab === 'mistakes' && (
-                <MistakesTab previewMode={previewMode} onNotify={notify} onProgressChanged={refreshSidebar} />
+                <MistakesTab
+                  previewMode={previewMode}
+                  autoNextOnCorrect={userSettings.autoNextOnCorrect}
+                  onNotify={notify}
+                  onProgressChanged={refreshSidebar}
+                />
               )}
               {activeTab === 'stats' && <StatsTab previewMode={previewMode} onNotify={notify} />}
               {activeTab === 'settings' && (
@@ -251,6 +262,7 @@ export default function App() {
                     setSession(updated);
                     refreshSidebar();
                   }}
+                  onSettingsChanged={setUserSettings}
                   onNotify={notify}
                 />
               )}

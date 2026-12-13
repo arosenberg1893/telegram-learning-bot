@@ -25,6 +25,7 @@ export interface CourseSummary {
   description: string;
   sectionCount: number;
   questionCount: number;
+  answeredCount?: number;
   status: string;
   testStatus: string;
   lastAccessed: string;
@@ -37,6 +38,8 @@ export interface SectionSummary {
   description: string;
   orderIndex: number;
   topicCount: number;
+  questionCount?: number;
+  answeredCount?: number;
   status: string;
   testStatus: string;
   lastAccessed: string;
@@ -50,6 +53,7 @@ export interface TopicSummary {
   orderIndex: number;
   blockCount: number;
   questionCount: number;
+  answeredCount?: number;
   status: string;
   testStatus: string;
 }
@@ -58,6 +62,8 @@ export interface CourseDetail {
   id: number;
   title: string;
   description: string;
+  questionCount?: number;
+  answeredCount?: number;
   status: string;
   testStatus: string;
   lastAccessed: string;
@@ -70,6 +76,8 @@ export interface SectionDetail {
   courseTitle: string;
   title: string;
   description: string;
+  questionCount?: number;
+  answeredCount?: number;
   status: string;
   testStatus: string;
   lastAccessed: string;
@@ -116,6 +124,9 @@ export interface TopicStudy {
   courseTitle: string;
   title: string;
   description: string;
+  questionCount?: number;
+  answeredCount?: number;
+  answeredQuestionIds?: number[];
   status: string;
   testStatus: string;
   blocks: BlockItem[];
@@ -151,6 +162,8 @@ export interface UserSettingsData {
   testQuestionsPerBlock: number;
   showExplanations: boolean;
   includeQuestionsInPdf: boolean;
+  autoNextOnCorrect: boolean;
+  autoNextBlock: boolean;
 }
 
 export interface LinkStatus {

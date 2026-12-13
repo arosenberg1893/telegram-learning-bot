@@ -20,8 +20,9 @@ import { TestRunner } from './TestRunner';
 
 interface CoursesTabProps {
   previewMode: boolean;
-  showExplanations?: boolean;
-  onToggleShowExplanations?: (next: boolean) => void;
+  autoNextOnCorrect?: boolean;
+  autoNextBlock?: boolean;
+  onUpdateAutoSettings?: (patch: { autoNextOnCorrect?: boolean; autoNextBlock?: boolean }) => void;
   onNotify: (msg: string) => void;
   onProgressChanged?: () => void;
 }
@@ -40,10 +41,48 @@ type ViewState =
       back: () => void;
     };
 
+function ProgressBar({
+  answered,
+  total,
+  label,
+  compact = false,
+}: {
+  answered: number;
+  total: number;
+  label?: string;
+  compact?: boolean;
+}) {
+  const safeTotal = Math.max(0, total);
+  const safeAnswered = safeTotal > 0 ? Math.min(safeTotal, Math.max(0, answered)) : 0;
+  const pct = safeTotal > 0 ? Math.round((safeAnswered * 100) / safeTotal) : 0;
+  const isComplete = safeTotal > 0 && safeAnswered >= safeTotal;
+  const barStyle = isComplete
+    ? { width: `${pct}%`, background: 'linear-gradient(90deg, var(--ok), #16a34a)' }
+    : { width: `${pct}%`, background: 'linear-gradient(90deg, var(--accent), var(--accent2))' };
+
+  return (
+    <div className={compact ? 'mt-1.5 space-y-1' : 'mt-3 space-y-1.5'}>
+      <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums">
+        <span className="text-[#8b94a8] font-medium">
+          {label ? `${label}: ` : ''}
+          {safeTotal > 0 ? `${safeAnswered} из ${safeTotal} вопр.` : 'Нет вопросов'}
+        </span>
+        <span className={isComplete ? 'text-[#22c55e] font-bold' : 'text-[#00e5ff] font-bold'}>
+          {pct}%
+        </span>
+      </div>
+      <div className={`${compact ? 'h-1.5' : 'h-2'} w-full bg-[#232937] rounded-full overflow-hidden`}>
+        <div className="h-full transition-all duration-300" style={barStyle} />
+      </div>
+    </div>
+  );
+}
+
 export function CoursesTab({
   previewMode,
-  showExplanations = false,
-  onToggleShowExplanations,
+  autoNextOnCorrect = true,
+  autoNextBlock = true,
+  onUpdateAutoSettings,
   onNotify,
   onProgressChanged,
 }: CoursesTabProps) {
@@ -53,6 +92,7 @@ export function CoursesTab({
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<ViewState>({ kind: 'list' });
   const [blockAnswers, setBlockAnswers] = useState<Record<number, { selected: number; res: AnswerSubmitResponse }>>({});
+  const [topicAnsweredIds, setTopicAnsweredIds] = useState<number[]>([]);
   const [submittingQuestionId, setSubmittingQuestionId] = useState<number | null>(null);
 
   const loadList = async (activeFilter = filter, activeQuery = query) => {
@@ -106,6 +146,7 @@ export function CoursesTab({
       const detail = previewMode ? PREVIEW_TOPICS[topicId] : await api.getTopic(topicId);
       if (detail) {
         setBlockAnswers({});
+        setTopicAnsweredIds(detail.answeredQuestionIds ?? []);
         setView({ kind: 'topic', topic: detail, blockIdx: 0, questionIdx: 0, blockCompleted: false });
       }
     } catch (err) {
@@ -151,14 +192,35 @@ export function CoursesTab({
     }
   };
 
-  const advanceBlockQuestion = (questionsCount: number) => {
-    setView((prev) => {
-      if (prev.kind !== 'topic') return prev;
-      if (prev.questionIdx + 1 < questionsCount) {
-        return { ...prev, questionIdx: prev.questionIdx + 1, blockCompleted: false };
-      }
-      return { ...prev, blockCompleted: true };
-    });
+  const advanceAfterQuestion = (
+    curBlockIdx: number,
+    curQuestionIdx: number,
+    questionsCount: number,
+    totalBlocks: number,
+    justAnsweredCorrectly: boolean
+  ) => {
+    if (curQuestionIdx + 1 < questionsCount) {
+      if (justAnsweredCorrectly) onNotify('✓ Верно!');
+      setView((prev) =>
+        prev.kind === 'topic' ? { ...prev, questionIdx: prev.questionIdx + 1, blockCompleted: false } : prev
+      );
+      return;
+    }
+
+    if (autoNextBlock && curBlockIdx + 1 < totalBlocks) {
+      const nextBlockIdx = curBlockIdx + 1;
+      onNotify(`✓ Блок ${curBlockIdx + 1} пройден! Переход к Блоку ${nextBlockIdx + 1}`);
+      setView((prev) =>
+        prev.kind === 'topic'
+          ? { ...prev, blockIdx: nextBlockIdx, questionIdx: 0, blockCompleted: false }
+          : prev
+      );
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (justAnsweredCorrectly) onNotify('✓ Все вопросы блока пройдены!');
+    setView((prev) => (prev.kind === 'topic' ? { ...prev, blockCompleted: true } : prev));
   };
 
   const resetBlockQuestions = (questionIds: number[]) => {
@@ -172,7 +234,14 @@ export function CoursesTab({
     setView((prev) => (prev.kind === 'topic' ? { ...prev, questionIdx: 0, blockCompleted: false } : prev));
   };
 
-  const answerInlineQuestion = async (questionId: number, optionId: number, blockQuestionsCount: number) => {
+  const answerInlineQuestion = async (
+    questionId: number,
+    optionId: number,
+    curBlockIdx: number,
+    curQuestionIdx: number,
+    blockQuestionsCount: number,
+    totalBlocks: number
+  ) => {
     if (blockAnswers[questionId] || submittingQuestionId === questionId) return;
     setSubmittingQuestionId(questionId);
     try {
@@ -188,11 +257,11 @@ export function CoursesTab({
         res = await api.submitAnswer(questionId, optionId, true);
       }
       setBlockAnswers((prev) => ({ ...prev, [questionId]: { selected: optionId, res } }));
+      setTopicAnsweredIds((prev) => (prev.includes(questionId) ? prev : [...prev, questionId]));
       onProgressChanged?.();
 
-      if (res.correct && !showExplanations) {
-        onNotify('✓ Верно!');
-        advanceBlockQuestion(blockQuestionsCount);
+      if (res.correct && autoNextOnCorrect) {
+        advanceAfterQuestion(curBlockIdx, curQuestionIdx, blockQuestionsCount, totalBlocks, true);
       }
     } catch (err) {
       onNotify(err instanceof ApiError ? err.message : 'Не удалось проверить ответ');
@@ -222,7 +291,7 @@ export function CoursesTab({
         title={view.title}
         questions={view.questions}
         learningMode={false}
-        showExplanations={showExplanations}
+        autoNextOnCorrect={autoNextOnCorrect}
         testType={view.testType}
         testId={view.testId}
         previewMode={previewMode}
@@ -238,9 +307,19 @@ export function CoursesTab({
   if (view.kind === 'topic') {
     const { topic, blockIdx, questionIdx, blockCompleted } = view;
     const block = topic.blocks[blockIdx];
+    const isLastBlock = blockIdx + 1 >= topic.blocks.length;
+    const answeredIdSet = new Set<number>(topicAnsweredIds);
+    for (const qIdStr of Object.keys(blockAnswers)) {
+      answeredIdSet.add(Number(qIdStr));
+    }
+    const totalTopicQuestions =
+      topic.blocks.reduce((sum, b) => sum + b.questions.length, 0) || (topic.questionCount ?? 0);
+    const topicAnsweredCount = Math.min(totalTopicQuestions, answeredIdSet.size);
+
     const switchBlock = (nextBlockIdx: number) => {
       setView({ kind: 'topic', topic, blockIdx: nextBlockIdx, questionIdx: 0, blockCompleted: false });
     };
+
     return (
       <div className="space-y-3">
         <div className="lbt-card">
@@ -277,6 +356,8 @@ export function CoursesTab({
             <h2 className="text-lg font-bold text-[#e8ecf3]">{topic.title}</h2>
           </div>
           {topic.description && <p className="text-xs text-[#8b94a8] mt-1.5">{topic.description}</p>}
+
+          <ProgressBar label="Прогресс темы" answered={topicAnsweredCount} total={totalTopicQuestions} />
 
           {topic.blocks.length > 0 && (
             <div className="flex flex-wrap gap-1.5 mt-4 pt-3 border-t border-[#2a3040]">
@@ -332,6 +413,12 @@ export function CoursesTab({
                 ? 100
                 : Math.round(((safeIdx + (answered ? 1 : 0)) / block.questions.length) * 100);
 
+              const manualNextLabel = !isLastQuestion
+                ? 'Следующий вопрос'
+                : autoNextBlock && !isLastBlock
+                  ? `Перейти к Блоку ${blockIdx + 2}`
+                  : 'Завершить вопросы блока';
+
               return (
                 <div className="pt-3 border-t border-[#2a3040] space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -341,17 +428,31 @@ export function CoursesTab({
                         ? `Вопросы блока пройдены (${correctInBlock} из ${block.questions.length} верно)`
                         : `Вопрос ${safeIdx + 1} из ${block.questions.length}`}
                     </div>
-                    {onToggleShowExplanations && (
-                      <label className="flex items-center gap-2 text-[11px] text-[#8b94a8] cursor-pointer select-none">
-                        <input
-                          type="checkbox"
-                          className="lbt-chk"
-                          style={{ width: 15, height: 15 }}
-                          checked={showExplanations}
-                          onChange={(e) => onToggleShowExplanations(e.target.checked)}
-                        />
-                        <span>Пояснение при верном ответе</span>
-                      </label>
+                    {onUpdateAutoSettings && (
+                      <div className="flex flex-wrap items-center gap-3">
+                        <label className="flex items-center gap-1.5 text-[11px] text-[#8b94a8] cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            className="lbt-chk"
+                            style={{ width: 15, height: 15 }}
+                            checked={autoNextOnCorrect}
+                            onChange={(e) => onUpdateAutoSettings({ autoNextOnCorrect: e.target.checked })}
+                          />
+                          <span>Сразу далее при верном ответе</span>
+                        </label>
+                        {!isLastBlock && (
+                          <label className="flex items-center gap-1.5 text-[11px] text-[#8b94a8] cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              className="lbt-chk"
+                              style={{ width: 15, height: 15 }}
+                              checked={autoNextBlock}
+                              onChange={(e) => onUpdateAutoSettings({ autoNextBlock: e.target.checked })}
+                            />
+                            <span>Сразу следующий блок</span>
+                          </label>
+                        )}
+                      </div>
                     )}
                   </div>
 
@@ -382,14 +483,26 @@ export function CoursesTab({
                           </div>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        className="lbt-btn text-xs"
-                        onClick={() => resetBlockQuestions(block.questions.map((bq) => bq.id))}
-                      >
-                        <NeonIcon name="refresh" color="cyan" size={14} />
-                        Пройти вопросы блока заново
-                      </button>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          className="lbt-btn text-xs"
+                          onClick={() => resetBlockQuestions(block.questions.map((bq) => bq.id))}
+                        >
+                          <NeonIcon name="refresh" color="cyan" size={14} />
+                          Пройти вопросы блока заново
+                        </button>
+                        {!isLastBlock && (
+                          <button
+                            type="button"
+                            className="lbt-btn primary text-xs"
+                            onClick={() => switchBlock(blockIdx + 1)}
+                          >
+                            Перейти к Блоку {blockIdx + 2}
+                            <NeonIcon name="chevron-right" color="cyan" size={14} />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ) : (
                     <div key={q.id} className="svc-card space-y-2.5">
@@ -434,7 +547,16 @@ export function CoursesTab({
                               type="button"
                               disabled={Boolean(answered) || submittingQuestionId === q.id}
                               className={cls}
-                              onClick={() => answerInlineQuestion(q.id, opt.id, block.questions.length)}
+                              onClick={() =>
+                                answerInlineQuestion(
+                                  q.id,
+                                  opt.id,
+                                  blockIdx,
+                                  safeIdx,
+                                  block.questions.length,
+                                  topic.blocks.length
+                                )
+                              }
                             >
                               <span className="whitespace-pre-wrap">{opt.text}</span>
                             </button>
@@ -471,10 +593,18 @@ export function CoursesTab({
                             <button
                               type="button"
                               className="lbt-btn primary text-xs"
-                              onClick={() => advanceBlockQuestion(block.questions.length)}
+                              onClick={() =>
+                                advanceAfterQuestion(
+                                  blockIdx,
+                                  safeIdx,
+                                  block.questions.length,
+                                  topic.blocks.length,
+                                  false
+                                )
+                              }
                             >
                               <NeonIcon name="chevron-right" color="cyan" size={14} />
-                              {isLastQuestion ? 'Завершить вопросы блока' : 'Следующий вопрос'}
+                              {manualNextLabel}
                             </button>
                           </div>
                         </div>
@@ -495,7 +625,7 @@ export function CoursesTab({
                 <NeonIcon name="chevron-left" color="cyan" size={14} />
                 Предыдущий блок
               </button>
-              {blockIdx + 1 < topic.blocks.length ? (
+              {!isLastBlock ? (
                 <button
                   type="button"
                   className="lbt-btn primary text-xs"
@@ -523,6 +653,11 @@ export function CoursesTab({
 
   if (view.kind === 'section') {
     const { section } = view;
+    const sectionTotal =
+      section.questionCount ?? section.topics.reduce((sum, t) => sum + (t.questionCount ?? 0), 0);
+    const sectionAnswered =
+      section.answeredCount ?? section.topics.reduce((sum, t) => sum + (t.answeredCount ?? 0), 0);
+
     return (
       <div className="lbt-card space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -559,6 +694,7 @@ export function CoursesTab({
             <h2 className="text-lg font-bold text-[#e8ecf3]">{section.title}</h2>
           </div>
           {section.description && <p className="text-xs text-[#8b94a8] mt-1">{section.description}</p>}
+          <ProgressBar label="Прогресс раздела" answered={sectionAnswered} total={sectionTotal} />
         </div>
 
         <div>
@@ -573,6 +709,7 @@ export function CoursesTab({
                   <div className="text-xs text-[#8b94a8] tabular-nums">
                     {t.blockCount} блоков · {t.questionCount} вопросов · Тест: {statusEmojiLabel(t.testStatus)}
                   </div>
+                  <ProgressBar answered={t.answeredCount ?? 0} total={t.questionCount ?? 0} compact />
                 </div>
                 <NeonDot color={statusEmojiToDotColor(t.status)} title={statusEmojiLabel(t.status)} />
                 <NeonIcon name="chevron-right" color="muted" size={16} />
@@ -586,10 +723,22 @@ export function CoursesTab({
 
   if (view.kind === 'course') {
     const { course } = view;
+    const courseTotal =
+      course.questionCount ?? course.sections.reduce((sum, s) => sum + (s.questionCount ?? 0), 0);
+    const courseAnswered =
+      course.answeredCount ?? course.sections.reduce((sum, s) => sum + (s.answeredCount ?? 0), 0);
+
     return (
       <div className="lbt-card space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <button type="button" className="lbt-btn text-xs" onClick={() => setView({ kind: 'list' })}>
+          <button
+            type="button"
+            className="lbt-btn text-xs"
+            onClick={() => {
+              setView({ kind: 'list' });
+              loadList(filter, query);
+            }}
+          >
             <NeonIcon name="chevron-left" color="cyan" size={14} />
             Все курсы
           </button>
@@ -622,6 +771,7 @@ export function CoursesTab({
           {course.lastAccessed && (
             <div className="text-xs text-[#5f6879] mt-1">Последний визит: {course.lastAccessed}</div>
           )}
+          <ProgressBar label="Прогресс курса" answered={courseAnswered} total={courseTotal} />
         </div>
 
         <div>
@@ -634,8 +784,9 @@ export function CoursesTab({
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-semibold text-[#e8ecf3] truncate">{s.title}</div>
                   <div className="text-xs text-[#8b94a8] tabular-nums">
-                    {s.topicCount} тем · Тест: {statusEmojiLabel(s.testStatus)}
+                    {s.topicCount} тем · {s.questionCount ?? 0} вопр. · Тест: {statusEmojiLabel(s.testStatus)}
                   </div>
+                  <ProgressBar answered={s.answeredCount ?? 0} total={s.questionCount ?? 0} compact />
                 </div>
                 <NeonDot color={statusEmojiToDotColor(s.status)} title={statusEmojiLabel(s.status)} />
                 <NeonIcon name="chevron-right" color="muted" size={16} />
@@ -714,6 +865,7 @@ export function CoursesTab({
                   {c.sectionCount} разд. · {c.questionCount} вопр.
                   {c.lastAccessed ? ` · ${c.lastAccessed}` : ''}
                 </div>
+                <ProgressBar answered={c.answeredCount ?? 0} total={c.questionCount ?? 0} compact />
               </div>
               <NeonDot color={statusEmojiToDotColor(c.status)} title={statusEmojiLabel(c.status)} />
               <NeonIcon name="chevron-right" color="muted" size={16} />

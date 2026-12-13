@@ -7,12 +7,12 @@ import { TestRunner } from './TestRunner';
 
 interface MistakesTabProps {
   previewMode: boolean;
-  showExplanations?: boolean;
+  autoNextOnCorrect?: boolean;
   onNotify: (msg: string) => void;
   onProgressChanged?: () => void;
 }
 
-export function MistakesTab({ previewMode, showExplanations = false, onNotify, onProgressChanged }: MistakesTabProps) {
+export function MistakesTab({ previewMode, autoNextOnCorrect = true, onNotify, onProgressChanged }: MistakesTabProps) {
   const [mistakes, setMistakes] = useState<QuestionItem[]>([]);
   const [practiceQuestions, setPracticeQuestions] = useState<QuestionItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,7 +40,7 @@ export function MistakesTab({ previewMode, showExplanations = false, onNotify, o
         title="Работа над ошибками"
         questions={practiceQuestions}
         learningMode={true}
-        showExplanations={showExplanations}
+        autoNextOnCorrect={autoNextOnCorrect}
         previewMode={previewMode}
         onMistakeResolved={(qid) => {
           setMistakes((prev) => prev.filter((m) => m.id !== qid));

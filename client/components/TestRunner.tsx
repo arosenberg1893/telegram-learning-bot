@@ -8,7 +8,7 @@ interface TestRunnerProps {
   title: string;
   questions: QuestionItem[];
   learningMode: boolean;
-  showExplanations?: boolean;
+  autoNextOnCorrect?: boolean;
   testType?: 'TOPIC' | 'SECTION' | 'COURSE';
   testId?: number;
   previewMode: boolean;
@@ -21,7 +21,7 @@ export function TestRunner({
   title,
   questions,
   learningMode,
-  showExplanations = false,
+  autoNextOnCorrect = true,
   testType,
   testId,
   previewMode,
@@ -103,7 +103,7 @@ export function TestRunner({
         setWrongCount(nextWrong);
       }
 
-      if (res.correct && !showExplanations) {
+      if (res.correct && autoNextOnCorrect) {
         onNotify('✓ Верно!');
         await advanceOrFinish(nextCorrect, nextWrong);
         return;

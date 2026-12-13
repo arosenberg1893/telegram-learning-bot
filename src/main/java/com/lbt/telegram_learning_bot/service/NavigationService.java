@@ -324,6 +324,55 @@ public class NavigationService {
                 userTestResultRepository.findByUserIdAndTestTypeAndTestId(userId, TEST_TYPE_COURSE, courseId));
     }
 
+    public Map<Long, Long> getAnsweredQuestionCountsForCourses(Long userId, List<Long> courseIds) {
+        if (courseIds == null || courseIds.isEmpty()) return Map.of();
+        Map<Long, Long> map = new HashMap<>();
+        for (Object[] row : userProgressRepository.countDistinctAnsweredQuestionsByUserAndCourses(userId, courseIds)) {
+            map.put((Long) row[0], (Long) row[1]);
+        }
+        return map;
+    }
+
+    public Map<Long, Long> getQuestionCountsForSections(List<Long> sectionIds) {
+        if (sectionIds == null || sectionIds.isEmpty()) return Map.of();
+        Map<Long, Long> map = new HashMap<>();
+        for (Object[] row : questionRepository.countBySectionIds(sectionIds)) {
+            map.put((Long) row[0], (Long) row[1]);
+        }
+        return map;
+    }
+
+    public Map<Long, Long> getAnsweredQuestionCountsForSections(Long userId, List<Long> sectionIds) {
+        if (sectionIds == null || sectionIds.isEmpty()) return Map.of();
+        Map<Long, Long> map = new HashMap<>();
+        for (Object[] row : userProgressRepository.countDistinctAnsweredQuestionsByUserAndSections(userId, sectionIds)) {
+            map.put((Long) row[0], (Long) row[1]);
+        }
+        return map;
+    }
+
+    public Map<Long, Long> getQuestionCountsForTopics(List<Long> topicIds) {
+        if (topicIds == null || topicIds.isEmpty()) return Map.of();
+        Map<Long, Long> map = new HashMap<>();
+        for (Object[] row : questionRepository.countByTopicIds(topicIds)) {
+            map.put((Long) row[0], (Long) row[1]);
+        }
+        return map;
+    }
+
+    public Map<Long, Long> getAnsweredQuestionCountsForTopics(Long userId, List<Long> topicIds) {
+        if (topicIds == null || topicIds.isEmpty()) return Map.of();
+        Map<Long, Long> map = new HashMap<>();
+        for (Object[] row : userProgressRepository.countDistinctAnsweredQuestionsByUserAndTopics(userId, topicIds)) {
+            map.put((Long) row[0], (Long) row[1]);
+        }
+        return map;
+    }
+
+    public List<Long> getAnsweredQuestionIdsForTopic(Long userId, Long topicId) {
+        return userProgressRepository.findDistinctAnsweredQuestionIdsByUserAndTopic(userId, topicId);
+    }
+
     // ================== Статистика пользователя ==================
 
     public long getTotalStartedCourses(Long userId) {

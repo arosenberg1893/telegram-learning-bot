@@ -63,8 +63,9 @@ public class StudyWebController {
             navigationService.recordMistake(userId, question.getId());
         }
 
-        boolean showExpl = Boolean.TRUE.equals(userSettingsService.getSettings(userId).getShowExplanations());
-        String explanation = (!correct || showExpl) ? question.getExplanation() : null;
+        UserSettings settings = userSettingsService.getSettings(userId);
+        boolean autoNextOnCorrect = !Boolean.FALSE.equals(settings.getAutoNextOnCorrect());
+        String explanation = (!correct || !autoNextOnCorrect) ? question.getExplanation() : null;
         return new AnswerSubmitResponse(correct, correctOptionId, explanation);
     }
 
@@ -168,7 +169,9 @@ public class StudyWebController {
             s.setShuffleOptions(dto.shuffleOptions());
             s.setPageSize(Math.max(1, Math.min(dto.pageSize(), 50)));
             s.setTestQuestionsPerBlock(Math.max(1, Math.min(dto.testQuestionsPerBlock(), 20)));
-            s.setShowExplanations(dto.showExplanations());
+            s.setAutoNextOnCorrect(dto.autoNextOnCorrect());
+            s.setAutoNextBlock(dto.autoNextBlock());
+            s.setShowExplanations(!dto.autoNextOnCorrect());
             s.setIncludeQuestionsInPdf(dto.includeQuestionsInPdf());
         });
         return toSettingsDto(userSettingsService.getSettings(userId));
@@ -237,12 +240,16 @@ public class StudyWebController {
     }
 
     private UserSettingsDto toSettingsDto(UserSettings s) {
+        boolean autoNextOnCorrect = !Boolean.FALSE.equals(s.getAutoNextOnCorrect());
+        boolean autoNextBlock = !Boolean.FALSE.equals(s.getAutoNextBlock());
         return new UserSettingsDto(
                 Boolean.TRUE.equals(s.getShuffleOptions()),
                 s.getPageSize() != null ? s.getPageSize() : 5,
                 s.getTestQuestionsPerBlock() != null ? s.getTestQuestionsPerBlock() : 2,
-                Boolean.TRUE.equals(s.getShowExplanations()),
-                Boolean.TRUE.equals(s.getIncludeQuestionsInPdf())
+                !autoNextOnCorrect,
+                Boolean.TRUE.equals(s.getIncludeQuestionsInPdf()),
+                autoNextOnCorrect,
+                autoNextBlock
         );
     }
 

@@ -32,6 +32,7 @@ public final class WebDtos {
             String description,
             int sectionCount,
             long questionCount,
+            long answeredCount,
             String status,
             String testStatus,
             String lastAccessed
@@ -44,6 +45,8 @@ public final class WebDtos {
             String description,
             int orderIndex,
             int topicCount,
+            long questionCount,
+            long answeredCount,
             String status,
             String testStatus,
             String lastAccessed
@@ -57,6 +60,7 @@ public final class WebDtos {
             int orderIndex,
             int blockCount,
             int questionCount,
+            int answeredCount,
             String status,
             String testStatus
     ) {}
@@ -65,6 +69,8 @@ public final class WebDtos {
             Long id,
             String title,
             String description,
+            long questionCount,
+            long answeredCount,
             String status,
             String testStatus,
             String lastAccessed,
@@ -77,6 +83,8 @@ public final class WebDtos {
             String courseTitle,
             String title,
             String description,
+            long questionCount,
+            long answeredCount,
             String status,
             String testStatus,
             String lastAccessed,
@@ -123,6 +131,9 @@ public final class WebDtos {
             String courseTitle,
             String title,
             String description,
+            long questionCount,
+            long answeredCount,
+            List<Long> answeredQuestionIds,
             String status,
             String testStatus,
             List<BlockDto> blocks
@@ -170,7 +181,9 @@ public final class WebDtos {
             int pageSize,
             int testQuestionsPerBlock,
             boolean showExplanations,
-            boolean includeQuestionsInPdf
+            boolean includeQuestionsInPdf,
+            boolean autoNextOnCorrect,
+            boolean autoNextBlock
     ) {}
 
     public record LinkStatusDto(

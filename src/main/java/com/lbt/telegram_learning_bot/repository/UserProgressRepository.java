@@ -107,6 +107,12 @@ public interface UserProgressRepository extends JpaRepository<UserProgress, Long
     @Query("SELECT p.question.block.topic.id, COUNT(p) FROM UserProgress p WHERE p.userId = :userId AND p.mode = 'learning' AND p.question.block.topic.id IN :topicIds AND p.answerResult = true GROUP BY p.question.block.topic.id")
     List<Object[]> countCorrectLearningAnswersByUserAndTopics(@Param("userId") Long userId, @Param("topicIds") List<Long> topicIds);
 
+    @Query("SELECT p.question.block.topic.id, COUNT(DISTINCT p.question.id) FROM UserProgress p WHERE p.userId = :userId AND p.question.block.topic.id IN :topicIds AND p.question IS NOT NULL GROUP BY p.question.block.topic.id")
+    List<Object[]> countDistinctAnsweredQuestionsByUserAndTopics(@Param("userId") Long userId, @Param("topicIds") List<Long> topicIds);
+
+    @Query("SELECT DISTINCT p.question.id FROM UserProgress p WHERE p.userId = :userId AND p.question.block.topic.id = :topicId AND p.question IS NOT NULL")
+    List<Long> findDistinctAnsweredQuestionIdsByUserAndTopic(@Param("userId") Long userId, @Param("topicId") Long topicId);
+
     @Query("SELECT p.course.id, p.course.title, COUNT(p), SUM(CASE WHEN p.answerResult = false THEN 1 ELSE 0 END) FROM UserProgress p WHERE p.userId = :userId AND p.question IS NOT NULL GROUP BY p.course.id, p.course.title")
     List<Object[]> getQuestionStatsByUserWithTitle(@Param("userId") Long userId);
 

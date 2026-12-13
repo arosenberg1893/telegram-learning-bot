@@ -34,4 +34,7 @@ public interface QuestionRepository extends JpaRepository<Question, Long> {
      */
     @Query("SELECT q.block.topic.id, COUNT(q) FROM Question q WHERE q.block.topic.id IN :topicIds GROUP BY q.block.topic.id")
     List<Object[]> countByTopicIds(@Param("topicIds") List<Long> topicIds);
+
+    @Query("SELECT q.block.topic.section.id, COUNT(q) FROM Question q WHERE q.block.topic.section.id IN :sectionIds GROUP BY q.block.topic.section.id")
+    List<Object[]> countBySectionIds(@Param("sectionIds") List<Long> sectionIds);
 }
