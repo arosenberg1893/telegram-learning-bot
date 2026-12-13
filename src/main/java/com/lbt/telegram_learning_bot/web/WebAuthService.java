@@ -15,6 +15,7 @@ import com.lbt.telegram_learning_bot.service.AccountLinkService;
 import com.lbt.telegram_learning_bot.service.UserSettingsService;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -93,6 +94,7 @@ public class WebAuthService {
 
     private byte[] signingKey;
 
+    @Autowired
     public WebAuthService(
             LinkCodeRepository linkCodeRepository,
             AdminUserRepository adminUserRepository,
@@ -109,18 +111,6 @@ public class WebAuthService {
         this.userSettingsService = userSettingsService;
         this.objectMapper = objectMapper;
         this.userRepository = userRepository;
-    }
-
-    // Overload for tests where UserRepository is not provided
-    public WebAuthService(
-            LinkCodeRepository linkCodeRepository,
-            AdminUserRepository adminUserRepository,
-            WebAdminCredentialRepository credentialRepository,
-            AccountLinkService accountLinkService,
-            UserSettingsService userSettingsService,
-            ObjectMapper objectMapper
-    ) {
-        this(linkCodeRepository, adminUserRepository, credentialRepository, accountLinkService, userSettingsService, objectMapper, null);
     }
 
     public boolean isTestingMode() {
