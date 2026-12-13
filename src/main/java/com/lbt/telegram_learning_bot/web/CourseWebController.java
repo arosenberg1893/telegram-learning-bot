@@ -439,11 +439,17 @@ public class CourseWebController {
         List<ImageDto> imgs = questionImageRepository.findByQuestionIdOrderByOrderIndexAsc(q.getId()).stream()
                 .map(img -> toImageDto("question", img.getId(), img.getDescription(), img.getFilePath()))
                 .toList();
+        String courseTitle = (topic != null && topic.getSection() != null && topic.getSection().getCourse() != null)
+                ? topic.getSection().getCourse().getTitle()
+                : "";
         return new QuestionDto(
                 q.getId(),
                 block.getId(),
                 "Блок " + (block.getOrderIndex() + 1),
                 topic != null ? topic.getTitle() : "",
+                topic != null ? topic.getId() : null,
+                block.getOrderIndex(),
+                courseTitle,
                 q.getText(),
                 imgs,
                 optionDtos

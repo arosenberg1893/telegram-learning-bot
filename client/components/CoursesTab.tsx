@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../api';
 import {
   PREVIEW_ANSWERS,
@@ -16,6 +16,7 @@ import type {
   SectionDetail,
   TopicStudy,
 } from '../types';
+import { RichContent, ZoomableImage } from './ContentFormatting';
 import { NeonDot, NeonIcon, statusEmojiLabel, statusEmojiToDotColor, testStatusLabel } from './NeonIcon';
 import { TestRunner, type TestAction } from './TestRunner';
 
@@ -108,6 +109,16 @@ export function CoursesTab({
   const [blockAnswers, setBlockAnswers] = useState<Record<number, { selected: number; res: AnswerSubmitResponse }>>({});
   const [topicAnsweredIds, setTopicAnsweredIds] = useState<number[]>([]);
   const [submittingQuestionId, setSubmittingQuestionId] = useState<number | null>(null);
+  const [inspectCompletedQuestions, setInspectCompletedQuestions] = useState(false);
+  const lastAppliedHashRef = useRef<string>('');
+
+  const syncHash = useCallback((nextHash: string) => {
+    if (typeof window === 'undefined') return;
+    lastAppliedHashRef.current = nextHash;
+    if (window.location.hash !== nextHash) {
+      window.location.hash = nextHash;
+    }
+  }, []);
 
   const ensureCourseCtx = async (courseId: number): Promise<CourseDetail | null> => {
     if (courseCtx && courseCtx.id === courseId) return courseCtx;
@@ -132,6 +143,7 @@ export function CoursesTab({
   };
 
   const goCoursesList = () => {
+    syncHash('#courses');
     setView({ kind: 'list' });
     loadList(filter, query);
   };
@@ -164,10 +176,11 @@ export function CoursesTab({
     }
   }, [filter, previewMode]);
 
-  const openCourse = async (courseId: number) => {
+  const openCourse = async (courseId: number, updateHash = true) => {
     try {
       const detail = previewMode ? PREVIEW_COURSE_DETAILS[courseId] : await api.getCourse(courseId);
       if (detail) {
+        if (updateHash) syncHash(`#course/${courseId}`);
         setCourseCtx(detail);
         setSectionCtx((prev) => (prev?.courseId === courseId ? prev : null));
         setView({ kind: 'course', course: detail });
@@ -177,10 +190,11 @@ export function CoursesTab({
     }
   };
 
-  const openSection = async (sectionId: number) => {
+  const openSection = async (sectionId: number, updateHash = true) => {
     try {
       const detail = previewMode ? PREVIEW_SECTIONS[sectionId] : await api.getSection(sectionId);
       if (detail) {
+        if (updateHash) syncHash(`#section/${sectionId}`);
         setSectionCtx(detail);
         setView({ kind: 'section', section: detail });
         if (!courseCtx || courseCtx.id !== detail.courseId) {
@@ -192,7 +206,12 @@ export function CoursesTab({
     }
   };
 
-  const openTopic = async (topicId: number, initialBlockIdx = 0, initialQuestionIdx = 0) => {
+  const openTopic = async (
+    topicId: number,
+    initialBlockIdx = 0,
+    initialQuestionIdx = 0,
+    updateHash = true
+  ) => {
     try {
       const detail = previewMode ? PREVIEW_TOPICS[topicId] : await api.getTopic(topicId);
       if (detail) {
@@ -202,7 +221,9 @@ export function CoursesTab({
         const safeQuestionIdx =
           blockQCount > 0 ? Math.max(0, Math.min(initialQuestionIdx, blockQCount - 1)) : 0;
 
+        if (updateHash) syncHash(`#topic/${topicId}/block/${safeBlockIdx + 1}`);
         setBlockAnswers({});
+        setInspectCompletedQuestions(false);
         setTopicAnsweredIds(detail.answeredQuestionIds ?? []);
         setView({
           kind: 'topic',
@@ -223,6 +244,68 @@ export function CoursesTab({
       onNotify(err instanceof ApiError ? err.message : 'Не удалось открыть тему');
     }
   };
+
+  const applyHashRoute = useCallback(
+    (hash: string) => {
+      if (!hash || hash === '#courses') {
+        if (view.kind !== 'list') {
+          setView({ kind: 'list' });
+          loadList(filter, query);
+        }
+        return;
+      }
+      const courseMatch = hash.match(/^#course\/(\d+)$/);
+      if (courseMatch) {
+        const id = Number(courseMatch[1]);
+        if (view.kind !== 'course' || view.course.id !== id) {
+          void openCourse(id, false);
+        }
+        return;
+      }
+      const sectionMatch = hash.match(/^#section\/(\d+)$/);
+      if (sectionMatch) {
+        const id = Number(sectionMatch[1]);
+        if (view.kind !== 'section' || view.section.id !== id) {
+          void openSection(id, false);
+        }
+        return;
+      }
+      const topicMatch = hash.match(/^#topic\/(\d+)(?:\/block\/(\d+))?$/);
+      if (topicMatch) {
+        const id = Number(topicMatch[1]);
+        const bIdx = topicMatch[2] ? Math.max(0, Number(topicMatch[2]) - 1) : 0;
+        if (view.kind !== 'topic' || view.topic.id !== id) {
+          void openTopic(id, bIdx, 0, false);
+        } else if (view.blockIdx !== bIdx && bIdx < view.topic.blocks.length) {
+          setInspectCompletedQuestions(false);
+          setView({ ...view, blockIdx: bIdx, questionIdx: 0, blockCompleted: false });
+        }
+      }
+    },
+    [view, filter, query]
+  );
+
+  useEffect(() => {
+    if (resumeTrigger) return;
+    const h = window.location.hash;
+    if (/^#(course|section|topic)\//.test(h) && h !== lastAppliedHashRef.current) {
+      lastAppliedHashRef.current = h;
+      applyHashRoute(h);
+    }
+  }, []);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const h = window.location.hash;
+      if (h === lastAppliedHashRef.current) return;
+      if (h === '#courses' || /^#(course|section|topic)\//.test(h) || h === '') {
+        lastAppliedHashRef.current = h;
+        applyHashRoute(h || '#courses');
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [applyHashRoute]);
 
   useEffect(() => {
     if (!resumeTrigger) return;
@@ -423,6 +506,10 @@ export function CoursesTab({
     if (autoNextBlock && curBlockIdx + 1 < totalBlocks) {
       const nextBlockIdx = curBlockIdx + 1;
       onNotify(`✓ Блок ${curBlockIdx + 1} пройден! Переход к Блоку ${nextBlockIdx + 1}`);
+      if (view.kind === 'topic') {
+        syncHash(`#topic/${view.topic.id}/block/${nextBlockIdx + 1}`);
+      }
+      setInspectCompletedQuestions(false);
       setView((prev) =>
         prev.kind === 'topic'
           ? { ...prev, blockIdx: nextBlockIdx, questionIdx: 0, blockCompleted: false }
@@ -435,6 +522,7 @@ export function CoursesTab({
     }
 
     if (justAnsweredCorrectly) onNotify('✓ Все вопросы блока пройдены!');
+    setInspectCompletedQuestions(false);
     setView((prev) => (prev.kind === 'topic' ? { ...prev, blockCompleted: true } : prev));
   };
 
@@ -446,6 +534,7 @@ export function CoursesTab({
       }
       return next;
     });
+    setInspectCompletedQuestions(false);
     setView((prev) => (prev.kind === 'topic' ? { ...prev, questionIdx: 0, blockCompleted: false } : prev));
   };
 
@@ -511,6 +600,37 @@ export function CoursesTab({
     }
   };
 
+  useEffect(() => {
+    if (view.kind !== 'topic') return;
+    const { topic, blockIdx, questionIdx, blockCompleted } = view;
+    const block = topic.blocks[blockIdx];
+    if (!block || block.questions.length === 0 || blockCompleted) return;
+    const safeIdx = Math.min(questionIdx, block.questions.length - 1);
+    const q = block.questions[safeIdx];
+    if (!q) return;
+    const answered = blockAnswers[q.id];
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (document.querySelector('[role="dialog"]')) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+        return;
+      }
+      if (!answered && submittingQuestionId !== q.id && /^[1-9]$/.test(e.key)) {
+        const opt = q.options[Number(e.key) - 1];
+        if (opt) {
+          e.preventDefault();
+          void answerInlineQuestion(q.id, opt.id, blockIdx, safeIdx, block.questions.length, topic.blocks.length);
+        }
+      } else if (answered && (e.key === 'Enter' || e.key === 'ArrowRight')) {
+        e.preventDefault();
+        advanceAfterQuestion(blockIdx, safeIdx, block.questions.length, topic.blocks.length, false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [view, blockAnswers, submittingQuestionId]);
+
   if (view.kind === 'test') {
     return (
       <TestRunner
@@ -554,6 +674,8 @@ export function CoursesTab({
     const nextSection = secIdx >= 0 && secIdx + 1 < courseSections.length ? courseSections[secIdx + 1] : null;
 
     const switchBlock = (nextBlockIdx: number) => {
+      syncHash(`#topic/${topic.id}/block/${nextBlockIdx + 1}`);
+      setInspectCompletedQuestions(false);
       setView({ kind: 'topic', topic, blockIdx: nextBlockIdx, questionIdx: 0, blockCompleted: false });
       if (scrollToTopOnBlock) {
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -645,16 +767,35 @@ export function CoursesTab({
 
           {topic.blocks.length > 0 && (
             <div className="flex flex-wrap gap-1.5 mt-4 pt-3 border-t border-[#2a3040]">
-              {topic.blocks.map((b, i) => (
-                <button
-                  key={b.id}
-                  type="button"
-                  className={`lbt-btn text-xs px-3 py-1.5 min-h-[32px] tabular-nums ${i === blockIdx ? 'sel' : ''}`}
-                  onClick={() => switchBlock(i)}
-                >
-                  Блок {i + 1}
-                </button>
-              ))}
+              {topic.blocks.map((b, i) => {
+                const totalQs = b.questions.length;
+                const answeredInB = b.questions.filter((bq) => answeredIdSet.has(bq.id)).length;
+                const hasWrongInSession = b.questions.some((bq) => blockAnswers[bq.id]?.res.correct === false);
+                const blockDotColor: 'green' | 'amber' | 'red' | 'gray' =
+                  hasWrongInSession
+                    ? 'amber'
+                    : totalQs > 0 && answeredInB >= totalQs
+                      ? 'green'
+                      : answeredInB > 0
+                        ? 'amber'
+                        : 'gray';
+                const blockTitle =
+                  totalQs === 0
+                    ? `Блок ${i + 1}: без вопросов`
+                    : `Блок ${i + 1}: отвечено ${answeredInB} из ${totalQs}`;
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    title={blockTitle}
+                    className={`lbt-btn text-xs px-3 py-1.5 min-h-[32px] tabular-nums ${i === blockIdx ? 'sel' : ''}`}
+                    onClick={() => switchBlock(i)}
+                  >
+                    {totalQs > 0 && <NeonDot color={blockDotColor} />}
+                    <span>Блок {i + 1}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
@@ -668,21 +809,22 @@ export function CoursesTab({
               Блок {blockIdx + 1} из {topic.blocks.length}
             </div>
 
-            <div className="text-sm text-[#e8ecf3] leading-relaxed whitespace-pre-wrap">{block.textContent}</div>
+            <div className="text-sm text-[#e8ecf3] leading-relaxed">
+              <RichContent text={block.textContent} />
+            </div>
 
             {block.images.filter((i) => i.hasFile && i.url).length > 0 && (
               <div className="space-y-2">
                 {block.images
                   .filter((i) => i.hasFile && i.url)
                   .map((img) => (
-                    <figure key={img.id} className="bg-[#0d0f14] border border-[#2a3040] rounded-xl p-2">
-                      <img src={img.url!} alt={img.description || 'Материал'} className="max-h-80 mx-auto rounded-lg" />
-                      {img.description && (
-                        <figcaption className="text-xs text-[#8b94a8] text-center mt-1.5">
-                          {img.description}
-                        </figcaption>
-                      )}
-                    </figure>
+                    <ZoomableImage
+                      key={img.id}
+                      src={img.url!}
+                      alt={img.description || 'Материал'}
+                      caption={img.description}
+                      maxHeightClass="max-h-80"
+                    />
                   ))}
               </div>
             )}
@@ -771,10 +913,20 @@ export function CoursesTab({
                         <button
                           type="button"
                           className="lbt-btn text-xs"
+                          onClick={() => setInspectCompletedQuestions((v) => !v)}
+                        >
+                          <NeonIcon name="file-text" color="cyan" size={14} />
+                          {inspectCompletedQuestions
+                            ? 'Скрыть вопросы блока'
+                            : `Посмотреть вопросы (${block.questions.length})`}
+                        </button>
+                        <button
+                          type="button"
+                          className="lbt-btn text-xs"
                           onClick={() => resetBlockQuestions(block.questions.map((bq) => bq.id))}
                         >
                           <NeonIcon name="refresh" color="cyan" size={14} />
-                          Пройти вопросы блока заново
+                          Пройти блок заново
                         </button>
                         {!isLastBlock ? (
                           <button
@@ -813,11 +965,58 @@ export function CoursesTab({
                           </>
                         )}
                       </div>
+
+                      {inspectCompletedQuestions && (
+                        <div className="space-y-2 pt-2 border-t border-[#2a3040]">
+                          {block.questions.map((bq, bqIdx) => {
+                            const ans = blockAnswers[bq.id];
+                            return (
+                              <div key={bq.id} className="metric-row items-start">
+                                <NeonIcon
+                                  name={ans ? (ans.res.correct ? 'check-circle' : 'x-circle') : 'check-circle'}
+                                  color={ans ? (ans.res.correct ? 'green' : 'red') : 'cyan'}
+                                  size={15}
+                                  className="mt-0.5 shrink-0"
+                                />
+                                <div className="flex-1 min-w-0 space-y-1">
+                                  <div className="text-xs font-medium text-[#e8ecf3]">
+                                    <RichContent text={bq.text} />
+                                  </div>
+                                  {ans?.res.explanation && (
+                                    <div className="text-[11px] text-[#8b94a8]">
+                                      <RichContent text={ans.res.explanation} />
+                                    </div>
+                                  )}
+                                </div>
+                                <button
+                                  type="button"
+                                  className="lbt-btn text-xs min-h-[32px] py-1 px-2.5 shrink-0"
+                                  onClick={() => {
+                                    setBlockAnswers((prev) => {
+                                      const next = { ...prev };
+                                      delete next[bq.id];
+                                      return next;
+                                    });
+                                    setInspectCompletedQuestions(false);
+                                    setView((prev) =>
+                                      prev.kind === 'topic'
+                                        ? { ...prev, questionIdx: bqIdx, blockCompleted: false }
+                                        : prev
+                                    );
+                                  }}
+                                >
+                                  Перерешать
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div key={q.id} className="svc-card space-y-2.5">
-                      <div className="text-sm font-semibold text-[#e8ecf3] whitespace-pre-wrap leading-relaxed">
-                        {q.text}
+                      <div className="text-sm font-semibold text-[#e8ecf3] leading-relaxed">
+                        <RichContent text={q.text} />
                       </div>
 
                       {q.images && q.images.filter((img) => img.hasFile && img.url).length > 0 && (
@@ -825,24 +1024,19 @@ export function CoursesTab({
                           {q.images
                             .filter((img) => img.hasFile && img.url)
                             .map((img) => (
-                              <figure key={img.id} className="bg-[#0d0f14] border border-[#2a3040] rounded-xl p-2">
-                                <img
-                                  src={img.url!}
-                                  alt={img.description || 'Иллюстрация'}
-                                  className="max-h-64 mx-auto rounded-lg"
-                                />
-                                {img.description && (
-                                  <figcaption className="text-xs text-[#8b94a8] text-center mt-1.5">
-                                    {img.description}
-                                  </figcaption>
-                                )}
-                              </figure>
+                              <ZoomableImage
+                                key={img.id}
+                                src={img.url!}
+                                alt={img.description || 'Иллюстрация'}
+                                caption={img.description}
+                                maxHeightClass="max-h-64"
+                              />
                             ))}
                         </div>
                       )}
 
                       <div className="space-y-1.5">
-                        {q.options.map((opt) => {
+                        {q.options.map((opt, optIdx) => {
                           const isChosen = answered?.selected === opt.id;
                           const isCorrect = answered?.res.correctOptionId === opt.id;
                           let cls = 'lbt-btn w-full justify-start text-left whitespace-normal text-xs py-2';
@@ -868,11 +1062,20 @@ export function CoursesTab({
                                 )
                               }
                             >
+                              <span className="font-mono text-[11px] text-[#8b94a8] min-w-[16px] text-center tabular-nums shrink-0">
+                                {optIdx + 1}.
+                              </span>
                               <span className="whitespace-pre-wrap">{opt.text}</span>
                             </button>
                           );
                         })}
                       </div>
+
+                      {!answered && q.options.length > 0 && (
+                        <div className="hidden sm:block text-[11px] text-[#5f6879]">
+                          Клавиши 1–{Math.min(9, q.options.length)} для быстрого ответа
+                        </div>
+                      )}
 
                       {answered && (
                         <div
@@ -891,15 +1094,15 @@ export function CoursesTab({
                             {answered.res.correct ? 'Верно!' : 'Неверно.'}
                           </div>
                           {answered.res.explanation ? (
-                            <div className="text-[#e8ecf3]/90 whitespace-pre-wrap leading-relaxed">
-                              {answered.res.explanation}
+                            <div className="text-[#e8ecf3]/90 leading-relaxed">
+                              <RichContent text={answered.res.explanation} />
                             </div>
                           ) : !answered.res.correct ? (
                             <div className="text-[#e8ecf3]/80">
                               Правильный вариант выделен зелёным цветом выше.
                             </div>
                           ) : null}
-                          <div>
+                          <div className="flex flex-wrap items-center gap-2">
                             <button
                               type="button"
                               className="lbt-btn primary text-xs"
@@ -916,6 +1119,7 @@ export function CoursesTab({
                               <NeonIcon name="chevron-right" color="cyan" size={14} />
                               {manualNextLabel}
                             </button>
+                            <span className="hidden sm:inline text-[11px] text-[#8b94a8]">Enter или →</span>
                           </div>
                         </div>
                       )}
@@ -1193,10 +1397,7 @@ export function CoursesTab({
           <button
             type="button"
             className="lbt-btn text-xs"
-            onClick={() => {
-              setView({ kind: 'list' });
-              loadList(filter, query);
-            }}
+            onClick={goCoursesList}
           >
             <NeonIcon name="chevron-left" color="cyan" size={14} />
             Все курсы

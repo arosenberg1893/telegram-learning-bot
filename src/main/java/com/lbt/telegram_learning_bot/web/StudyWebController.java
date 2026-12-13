@@ -102,11 +102,18 @@ public class StudyWebController {
                                         hasFile ? "/api/images/question/" + img.getId() : null);
                             })
                             .toList();
+                    Topic t = q.getBlock().getTopic();
+                    String courseTitle = (t.getSection() != null && t.getSection().getCourse() != null)
+                            ? t.getSection().getCourse().getTitle()
+                            : "";
                     return new QuestionDto(
                             q.getId(),
                             q.getBlock().getId(),
                             "Блок " + (q.getBlock().getOrderIndex() + 1),
-                            q.getBlock().getTopic().getTitle(),
+                            t.getTitle(),
+                            t.getId(),
+                            q.getBlock().getOrderIndex(),
+                            courseTitle,
                             q.getText(),
                             imgs,
                             opts.stream().map(o -> new AnswerOptionDto(o.getId(), o.getText(), o.getOrderIndex())).toList()
@@ -129,6 +136,7 @@ public class StudyWebController {
             }
         }
         Map<Long, String> statuses = navigationService.getCourseStatusesForUser(userId, courseIds);
+        Map<Long, String> testStatuses = navigationService.getCourseTestStatusesForUser(userId, courseIds);
 
         List<CourseProgressRowDto> rows = new ArrayList<>();
         for (Course c : courses) {
@@ -142,7 +150,8 @@ public class StudyWebController {
                     percent,
                     answered,
                     total,
-                    statuses.getOrDefault(c.getId(), EMOJI_NOT_STARTED)
+                    statuses.getOrDefault(c.getId(), EMOJI_NOT_STARTED),
+                    testStatuses.getOrDefault(c.getId(), EMOJI_NOT_STARTED)
             ));
         }
 

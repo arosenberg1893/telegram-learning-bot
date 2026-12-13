@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api, setAuthToken } from './api';
 import { AdminTab } from './components/AdminTab';
 import { AuthGate } from './components/AuthGate';
@@ -14,6 +14,16 @@ import type { AdminOverview, AuthSession, ResumeStudyInfo, StatsData, UserSettin
 
 type TabId = 'courses' | 'mistakes' | 'stats' | 'settings' | 'admin' | 'runner';
 
+function tabFromHash(hash: string, isAdmin: boolean): TabId | null {
+  if (!hash || hash === '#courses' || /^#(course|section|topic)\//.test(hash)) return 'courses';
+  if (hash === '#mistakes') return 'mistakes';
+  if (hash === '#stats') return 'stats';
+  if (hash === '#settings') return 'settings';
+  if (hash === '#admin' && isAdmin) return 'admin';
+  if (hash === '#runner' && isAdmin) return 'runner';
+  return null;
+}
+
 export default function App() {
   const [backendOnline, setBackendOnline] = useState(true);
   const [bootstrapRequired, setBootstrapRequired] = useState(false);
@@ -26,6 +36,7 @@ export default function App() {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [previewMode, setPreviewMode] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>('courses');
+  const lastCoursesHashRef = useRef<string>('#courses');
 
   const [stats, setStats] = useState<StatsData | null>(null);
   const [resumeInfo, setResumeInfo] = useState<ResumeStudyInfo | null>(null);
@@ -128,11 +139,41 @@ export default function App() {
     [userSettings, previewMode, notify]
   );
 
+  const selectTab = useCallback(
+    (tabId: TabId) => {
+      if (typeof window !== 'undefined') {
+        const currentHash = window.location.hash;
+        if (activeTab === 'courses' && /^#(courses|course\/|section\/|topic\/)/.test(currentHash)) {
+          lastCoursesHashRef.current = currentHash;
+        }
+        const targetHash = tabId === 'courses' ? lastCoursesHashRef.current || '#courses' : `#${tabId}`;
+        if (window.location.hash !== targetHash) {
+          window.location.hash = targetHash;
+        }
+      }
+      setActiveTab(tabId);
+    },
+    [activeTab]
+  );
+
+  useEffect(() => {
+    if (!session) return;
+    const onHashChange = () => {
+      const parsed = tabFromHash(window.location.hash, session.admin);
+      if (parsed) setActiveTab(parsed);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [session]);
+
   const handleAuthenticated = (s: AuthSession) => {
     setAuthToken(s.token);
     setPreviewMode(false);
     setSession(s);
-    setActiveTab(s.admin ? 'admin' : 'courses');
+    const fromHash = typeof window !== 'undefined' && window.location.hash
+      ? tabFromHash(window.location.hash, s.admin)
+      : null;
+    setActiveTab(fromHash ?? (s.admin ? 'admin' : 'courses'));
   };
 
   const handleEnterPreview = (asAdmin: boolean) => {
@@ -146,7 +187,10 @@ export default function App() {
       admin: asAdmin,
       platforms: ['TELEGRAM'],
     });
-    setActiveTab(asAdmin ? 'admin' : 'courses');
+    const fromHash = typeof window !== 'undefined' && window.location.hash
+      ? tabFromHash(window.location.hash, asAdmin)
+      : null;
+    setActiveTab(fromHash ?? (asAdmin ? 'admin' : 'courses'));
   };
 
   const handleLogout = () => {
@@ -229,16 +273,18 @@ export default function App() {
           </div>
           <div>
             <h1 className="hero-title m-0 leading-tight">Учебный портал</h1>
-            <div className="text-xs text-[#8b94a8] flex items-center gap-2">
-              <NeonDot color={backendOnline ? 'green' : 'amber'} />
-              <span>
-                {previewMode
-                  ? 'Интерактивный предпросмотр (без Spring Boot)'
-                  : backendOnline
-                    ? 'Подключено к Spring Boot + PostgreSQL'
-                    : 'Сервер Spring Boot не найден на порту 8080'}
-              </span>
-            </div>
+            {(!backendOnline || previewMode || session?.admin) && (
+              <div className="text-xs text-[#8b94a8] flex items-center gap-2">
+                <NeonDot color={backendOnline ? 'green' : 'amber'} />
+                <span>
+                  {previewMode
+                    ? 'Интерактивный предпросмотр (без Spring Boot)'
+                    : !backendOnline
+                      ? 'Сервер Spring Boot не найден на порту 8080'
+                      : 'Подключено к Spring Boot + PostgreSQL'}
+                </span>
+              </div>
+            )}
           </div>
         </div>
 
@@ -278,13 +324,38 @@ export default function App() {
                 key={tab.id}
                 type="button"
                 className={`tab ${activeTab === tab.id ? 'active' : ''}`}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => selectTab(tab.id)}
               >
                 <NeonIcon name={tab.icon} color={tab.color} size={15} />
                 <span>{tab.label}</span>
               </button>
             ))}
           </nav>
+
+          {((resumeInfo?.available && resumeInfo.topicId) || (stats && stats.mistakeCount > 0)) && (
+            <div className="min-[921px]:hidden flex flex-wrap items-center gap-2 mb-3">
+              {resumeInfo?.available && resumeInfo.topicId && (
+                <button
+                  type="button"
+                  className="lbt-btn primary text-xs flex-1 min-w-[160px]"
+                  onClick={handleResumeLearning}
+                >
+                  <NeonIcon name="play" color="cyan" size={14} />
+                  <span className="truncate">Продолжить: {resumeInfo.topicTitle}</span>
+                </button>
+              )}
+              {stats && stats.mistakeCount > 0 && (
+                <button
+                  type="button"
+                  className="lbt-btn text-xs shrink-0"
+                  onClick={() => selectTab('mistakes')}
+                >
+                  <NeonIcon name="alert" color="orange" size={14} />
+                  <span className="tabular-nums">Ошибки: {stats.mistakeCount}</span>
+                </button>
+              )}
+            </div>
+          )}
 
           <div className="layout">
             <main className="layout-main">
@@ -307,6 +378,10 @@ export default function App() {
                 <MistakesTab
                   previewMode={previewMode}
                   autoNextOnCorrect={userSettings.autoNextOnCorrect}
+                  onOpenTopic={(topicId, blockIndex = 0) => {
+                    setActiveTab('courses');
+                    setResumeTrigger({ topicId, blockIndex, questionIndex: 0, nonce: Date.now() });
+                  }}
                   onNotify={notify}
                   onProgressChanged={refreshSidebar}
                 />
@@ -338,7 +413,7 @@ export default function App() {
               stats={stats}
               resumeInfo={resumeInfo}
               adminOverview={adminOverview}
-              onNavigate={setActiveTab}
+              onNavigate={selectTab}
               onResumeLearning={handleResumeLearning}
             />
           </div>

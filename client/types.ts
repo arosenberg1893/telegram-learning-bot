@@ -103,6 +103,9 @@ export interface QuestionItem {
   blockId: number;
   blockTitle: string;
   topicTitle: string;
+  topicId?: number | null;
+  blockIndex?: number | null;
+  courseTitle?: string;
   text: string;
   images: ImageItem[];
   options: AnswerOption[];
@@ -161,6 +164,7 @@ export interface CourseProgressRow {
   answered: number;
   total: number;
   status: string;
+  testStatus?: string;
 }
 
 export interface StatsData {

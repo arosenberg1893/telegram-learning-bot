@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { PREVIEW_ANSWERS } from '../previewData';
 import type { AnswerSubmitResponse, QuestionItem } from '../types';
+import { RichContent, ZoomableImage } from './ContentFormatting';
 import { NeonIcon, type NeonIconName } from './NeonIcon';
 
 export interface TestAction {
@@ -9,6 +10,13 @@ export interface TestAction {
   icon?: NeonIconName;
   primary?: boolean;
   onClick: () => void;
+}
+
+interface WrongAttempt {
+  question: QuestionItem;
+  chosenText: string;
+  correctText: string;
+  explanation: string | null;
 }
 
 interface TestRunnerProps {
@@ -40,15 +48,155 @@ export function TestRunner({
   onNotify,
   onMistakeResolved,
 }: TestRunnerProps) {
+  const [activeQuestions, setActiveQuestions] = useState<QuestionItem[]>(questions);
+  const [practiceOnly, setPracticeOnly] = useState(false);
   const [idx, setIdx] = useState(0);
   const [selectedOptionId, setSelectedOptionId] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<AnswerSubmitResponse | null>(null);
   const [correctCount, setCorrectCount] = useState(0);
   const [wrongCount, setWrongCount] = useState(0);
+  const [wrongAttempts, setWrongAttempts] = useState<WrongAttempt[]>([]);
   const [finished, setFinished] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmExit, setConfirmExit] = useState(false);
 
-  if (questions.length === 0) {
+  useEffect(() => {
+    setActiveQuestions(questions);
+    setPracticeOnly(false);
+    setIdx(0);
+    setSelectedOptionId(null);
+    setFeedback(null);
+    setCorrectCount(0);
+    setWrongCount(0);
+    setWrongAttempts([]);
+    setFinished(false);
+    setConfirmExit(false);
+  }, [questions]);
+
+  const effectiveLearningMode = practiceOnly ? true : learningMode;
+  const effectiveTestType = practiceOnly ? undefined : testType;
+  const effectiveTestId = practiceOnly ? undefined : testId;
+
+  const current = activeQuestions[idx];
+
+  const advanceOrFinish = useCallback(
+    async (finalCorrect: number, finalWrong: number) => {
+      if (idx + 1 < activeQuestions.length) {
+        setIdx((i) => i + 1);
+        setSelectedOptionId(null);
+        setFeedback(null);
+        return;
+      }
+
+      setFinished(true);
+      if (effectiveTestType && effectiveTestId && !previewMode) {
+        try {
+          await api.completeTest(effectiveTestType, effectiveTestId, finalCorrect, finalWrong);
+        } catch (err) {
+          onNotify(err instanceof ApiError ? err.message : 'Не удалось сохранить итог теста');
+        }
+      }
+      onCompleted?.(finalCorrect, finalWrong);
+    },
+    [idx, activeQuestions.length, effectiveTestType, effectiveTestId, previewMode, onNotify, onCompleted]
+  );
+
+  const handleAnswer = useCallback(
+    async (optionId: number) => {
+      if (!current || feedback || submitting) return;
+      setSelectedOptionId(optionId);
+      setSubmitting(true);
+      try {
+        let res: AnswerSubmitResponse;
+        if (previewMode) {
+          const expected = PREVIEW_ANSWERS[current.id];
+          const correct = expected ? expected.correctOptionId === optionId : optionId === current.options[0]?.id;
+          res = {
+            correct,
+            correctOptionId: expected?.correctOptionId ?? current.options[0]?.id ?? null,
+            explanation: expected?.explanation ?? 'Предпросмотр: верный ответ отмечен зелёным.',
+          };
+        } else {
+          res = await api.submitAnswer(current.id, optionId, effectiveLearningMode);
+        }
+
+        const nextCorrect = res.correct ? correctCount + 1 : correctCount;
+        const nextWrong = res.correct ? wrongCount : wrongCount + 1;
+
+        if (res.correct) {
+          setCorrectCount(nextCorrect);
+          onMistakeResolved?.(current.id);
+        } else {
+          setWrongCount(nextWrong);
+          const chosenText = current.options.find((o) => o.id === optionId)?.text ?? '';
+          const correctText = current.options.find((o) => o.id === res.correctOptionId)?.text ?? '';
+          setWrongAttempts((prev) => [
+            ...prev,
+            {
+              question: current,
+              chosenText,
+              correctText,
+              explanation: res.explanation,
+            },
+          ]);
+        }
+
+        if (res.correct && autoNextOnCorrect) {
+          onNotify('✓ Верно!');
+          await advanceOrFinish(nextCorrect, nextWrong);
+          return;
+        }
+
+        setFeedback(res);
+      } catch (err) {
+        onNotify(err instanceof ApiError ? err.message : 'Ошибка проверки ответа');
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [
+      current,
+      feedback,
+      submitting,
+      previewMode,
+      effectiveLearningMode,
+      correctCount,
+      wrongCount,
+      autoNextOnCorrect,
+      onMistakeResolved,
+      onNotify,
+      advanceOrFinish,
+    ]
+  );
+
+  const handleNext = useCallback(async () => {
+    await advanceOrFinish(correctCount, wrongCount);
+  }, [advanceOrFinish, correctCount, wrongCount]);
+
+  useEffect(() => {
+    if (finished || confirmExit || !current) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+        return;
+      }
+      if (!feedback && !submitting && /^[1-9]$/.test(e.key)) {
+        const optionIdx = Number(e.key) - 1;
+        const opt = current.options[optionIdx];
+        if (opt) {
+          e.preventDefault();
+          void handleAnswer(opt.id);
+        }
+      } else if (feedback && (e.key === 'Enter' || e.key === 'ArrowRight')) {
+        e.preventDefault();
+        void handleNext();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [finished, confirmExit, current, feedback, submitting, handleAnswer, handleNext]);
+
+  if (activeQuestions.length === 0) {
     return (
       <div className="lbt-card">
         <div className="flex items-center justify-between mb-3">
@@ -66,181 +214,207 @@ export function TestRunner({
     );
   }
 
-  const current = questions[idx];
-
-  const advanceOrFinish = async (finalCorrect: number, finalWrong: number) => {
-    if (idx + 1 < questions.length) {
-      setIdx((i) => i + 1);
-      setSelectedOptionId(null);
-      setFeedback(null);
-      return;
-    }
-
-    setFinished(true);
-    if (testType && testId && !previewMode) {
-      try {
-        await api.completeTest(testType, testId, finalCorrect, finalWrong);
-      } catch (err) {
-        onNotify(err instanceof ApiError ? err.message : 'Не удалось сохранить итог теста');
-      }
-    }
-    onCompleted?.(finalCorrect, finalWrong);
-  };
-
-  const handleAnswer = async (optionId: number) => {
-    if (feedback || submitting) return;
-    setSelectedOptionId(optionId);
-    setSubmitting(true);
-    try {
-      let res: AnswerSubmitResponse;
-      if (previewMode) {
-        const expected = PREVIEW_ANSWERS[current.id];
-        const correct = expected ? expected.correctOptionId === optionId : optionId === current.options[0]?.id;
-        res = {
-          correct,
-          correctOptionId: expected?.correctOptionId ?? current.options[0]?.id ?? null,
-          explanation: expected?.explanation ?? 'Предпросмотр: верный ответ отмечен зелёным.',
-        };
-      } else {
-        res = await api.submitAnswer(current.id, optionId, learningMode);
-      }
-
-      const nextCorrect = res.correct ? correctCount + 1 : correctCount;
-      const nextWrong = res.correct ? wrongCount : wrongCount + 1;
-
-      if (res.correct) {
-        setCorrectCount(nextCorrect);
-        onMistakeResolved?.(current.id);
-      } else {
-        setWrongCount(nextWrong);
-      }
-
-      if (res.correct && autoNextOnCorrect) {
-        onNotify('✓ Верно!');
-        await advanceOrFinish(nextCorrect, nextWrong);
-        return;
-      }
-
-      setFeedback(res);
-    } catch (err) {
-      onNotify(err instanceof ApiError ? err.message : 'Ошибка проверки ответа');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleNext = async () => {
-    await advanceOrFinish(correctCount, wrongCount);
-  };
-
   if (finished) {
     const total = correctCount + wrongCount;
     const pct = total > 0 ? Math.round((correctCount / total) * 100) : 0;
     const tone = pct === 100 ? 'green' : pct >= 50 ? 'amber' : 'red';
+    const restartFull = () => {
+      setActiveQuestions(questions);
+      setPracticeOnly(false);
+      setIdx(0);
+      setSelectedOptionId(null);
+      setFeedback(null);
+      setCorrectCount(0);
+      setWrongCount(0);
+      setWrongAttempts([]);
+      setFinished(false);
+    };
+    const startMistakesPractice = () => {
+      const missedQuestions = wrongAttempts.map((w) => w.question);
+      if (missedQuestions.length === 0) return;
+      setActiveQuestions(missedQuestions);
+      setPracticeOnly(true);
+      setIdx(0);
+      setSelectedOptionId(null);
+      setFeedback(null);
+      setCorrectCount(0);
+      setWrongCount(0);
+      setWrongAttempts([]);
+      setFinished(false);
+    };
+
     return (
-      <div className="lbt-card">
-        <div className="lbt-card-title">
-          <NeonIcon name={pct >= 50 ? 'check-circle' : 'alert'} color={tone} size={15} />
-          Итог тестирования · {title}
-        </div>
-        <div className="grid grid-cols-3 gap-2.5 my-4">
-          <div className="metric-box">
-            <div className="text-xl font-bold text-[#22c55e] tabular-nums">{correctCount}</div>
-            <div className="text-xs text-[#8b94a8] mt-1">Правильных</div>
+      <div className="space-y-3">
+        <div className="lbt-card">
+          <div className="lbt-card-title">
+            <NeonIcon name={pct >= 50 ? 'check-circle' : 'alert'} color={tone} size={15} />
+            {practiceOnly ? `Отработка ошибок · ${title}` : `Итог тестирования · ${title}`}
           </div>
-          <div className="metric-box">
-            <div className="text-xl font-bold text-[#ef4444] tabular-nums">{wrongCount}</div>
-            <div className="text-xs text-[#8b94a8] mt-1">Ошибок</div>
+          <div className="grid grid-cols-3 gap-2.5 my-4">
+            <div className="metric-box">
+              <div className="text-xl font-bold text-[#22c55e] tabular-nums">{correctCount}</div>
+              <div className="text-xs text-[#8b94a8] mt-1">Правильных</div>
+            </div>
+            <div className="metric-box">
+              <div className="text-xl font-bold text-[#ef4444] tabular-nums">{wrongCount}</div>
+              <div className="text-xs text-[#8b94a8] mt-1">Ошибок</div>
+            </div>
+            <div className="metric-box">
+              <div className="text-xl font-bold text-[#4fc3f7] tabular-nums">{pct}%</div>
+              <div className="text-xs text-[#8b94a8] mt-1">Результат</div>
+            </div>
           </div>
-          <div className="metric-box">
-            <div className="text-xl font-bold text-[#4fc3f7] tabular-nums">{pct}%</div>
-            <div className="text-xs text-[#8b94a8] mt-1">Результат</div>
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {nextActions &&
-            nextActions.map((act, i) => (
-              <button
-                key={i}
-                type="button"
-                className={`lbt-btn ${act.primary ? 'primary' : ''}`}
-                onClick={act.onClick}
-              >
-                {act.icon && <NeonIcon name={act.icon} color="cyan" size={14} />}
-                {act.label}
+          <div className="flex flex-wrap gap-2">
+            {wrongAttempts.length > 0 && (
+              <button type="button" className="lbt-btn warn text-xs" onClick={startMistakesPractice}>
+                <NeonIcon name="alert" color="red" size={14} />
+                Отработать ошибки ({wrongAttempts.length})
               </button>
-            ))}
-          <button
-            type="button"
-            className={`lbt-btn ${nextActions && nextActions.some((a) => a.primary) ? '' : 'primary'}`}
-            onClick={() => {
-              setIdx(0);
-              setSelectedOptionId(null);
-              setFeedback(null);
-              setCorrectCount(0);
-              setWrongCount(0);
-              setFinished(false);
-            }}
-          >
-            <NeonIcon name="refresh" color="cyan" size={14} />
-            Пройти ещё раз
-          </button>
-          <button type="button" className="lbt-btn" onClick={onExit}>
-            <NeonIcon name="chevron-left" color="cyan" size={14} />
-            Вернуться
-          </button>
+            )}
+            {nextActions &&
+              nextActions.map((act, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  className={`lbt-btn ${act.primary ? 'primary' : ''}`}
+                  onClick={act.onClick}
+                >
+                  {act.icon && <NeonIcon name={act.icon} color="cyan" size={14} />}
+                  {act.label}
+                </button>
+              ))}
+            <button
+              type="button"
+              className={`lbt-btn ${nextActions && nextActions.some((a) => a.primary) ? '' : 'primary'}`}
+              onClick={restartFull}
+            >
+              <NeonIcon name="refresh" color="cyan" size={14} />
+              {practiceOnly ? 'Пройти весь тест заново' : 'Пройти ещё раз'}
+            </button>
+            <button type="button" className="lbt-btn" onClick={onExit}>
+              <NeonIcon name="chevron-left" color="cyan" size={14} />
+              Вернуться
+            </button>
+          </div>
         </div>
+
+        {wrongAttempts.length > 0 && (
+          <div className="lbt-card space-y-3">
+            <div className="lbt-card-title mb-0 text-[#fca5a5]">
+              <NeonIcon name="alert" color="red" size={15} />
+              Разбор допущенных ошибок ({wrongAttempts.length})
+            </div>
+            <div className="space-y-2.5">
+              {wrongAttempts.map((item, i) => (
+                <div key={`${item.question.id}-${i}`} className="svc-card space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="text-sm font-semibold text-[#e8ecf3] leading-relaxed">
+                      <RichContent text={item.question.text} />
+                    </div>
+                    {item.question.topicTitle && (
+                      <span className="text-[11px] text-[#8b94a8] shrink-0">{item.question.topicTitle}</span>
+                    )}
+                  </div>
+                  <div className="space-y-1 text-xs">
+                    {item.chosenText && (
+                      <div className="flex items-start gap-1.5 text-[#fecaca]">
+                        <NeonIcon name="x-circle" color="red" size={14} className="mt-0.5 shrink-0" />
+                        <span>Ваш ответ: {item.chosenText}</span>
+                      </div>
+                    )}
+                    {item.correctText && (
+                      <div className="flex items-start gap-1.5 text-[#bbf7d0]">
+                        <NeonIcon name="check-circle" color="green" size={14} className="mt-0.5 shrink-0" />
+                        <span>Правильный ответ: {item.correctText}</span>
+                      </div>
+                    )}
+                  </div>
+                  {item.explanation && (
+                    <div className="text-xs text-[#cbd5e1] border-t border-[#2a3040] pt-2 leading-relaxed">
+                      <RichContent text={item.explanation} />
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     );
   }
+
+  const hasProgress = idx > 0 || Boolean(feedback);
 
   return (
     <div className="lbt-card">
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-[#2a3040]">
         <div>
           <div className="text-xs text-[#8b94a8] uppercase tracking-wider font-semibold">
-            {title}
+            {practiceOnly ? `Отработка ошибок · ${title}` : title}
           </div>
           <div className="text-xs text-[#5f6879] mt-0.5 tabular-nums">
-            Вопрос {idx + 1} из {questions.length}
+            Вопрос {idx + 1} из {activeQuestions.length}
             {current.topicTitle ? ` · ${current.topicTitle}` : ''}
           </div>
         </div>
-        <button type="button" className="lbt-btn text-xs" onClick={onExit}>
-          <NeonIcon name="x" color="muted" size={14} />
-          Выйти
-        </button>
+        {!confirmExit ? (
+          <button
+            type="button"
+            className="lbt-btn text-xs"
+            onClick={() => (hasProgress ? setConfirmExit(true) : onExit())}
+          >
+            <NeonIcon name="x" color="muted" size={14} />
+            Выйти
+          </button>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-[#f59e0b]">Прервать тест?</span>
+            <button type="button" className="lbt-btn warn text-xs min-h-[32px] py-1 px-2.5" onClick={onExit}>
+              Выйти
+            </button>
+            <button
+              type="button"
+              className="lbt-btn text-xs min-h-[32px] py-1 px-2.5"
+              onClick={() => setConfirmExit(false)}
+            >
+              Продолжить
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="h-1.5 w-full bg-[#232937] rounded-full overflow-hidden mb-4">
         <div
           className="h-full transition-all duration-300"
           style={{
-            width: `${Math.round(((idx + (feedback ? 1 : 0)) / questions.length) * 100)}%`,
+            width: `${Math.round(((idx + (feedback ? 1 : 0)) / activeQuestions.length) * 100)}%`,
             background: 'linear-gradient(90deg, var(--accent), var(--accent2))',
           }}
         />
       </div>
 
-      <h3 className="text-base font-semibold text-[#e8ecf3] mb-3 leading-relaxed whitespace-pre-wrap">{current.text}</h3>
+      <div className="text-base font-semibold text-[#e8ecf3] mb-3 leading-relaxed">
+        <RichContent text={current.text} />
+      </div>
 
       {current.images && current.images.filter((img) => img.hasFile && img.url).length > 0 && (
         <div className="space-y-2 mb-4">
           {current.images
             .filter((img) => img.hasFile && img.url)
             .map((img) => (
-              <figure key={img.id} className="bg-[#0d0f14] border border-[#2a3040] rounded-xl p-2">
-                <img src={img.url!} alt={img.description || 'Иллюстрация'} className="max-h-72 mx-auto rounded-lg" />
-                {img.description && (
-                  <figcaption className="text-xs text-[#8b94a8] text-center mt-1.5">{img.description}</figcaption>
-                )}
-              </figure>
+              <ZoomableImage
+                key={img.id}
+                src={img.url!}
+                alt={img.description || 'Иллюстрация'}
+                caption={img.description}
+                maxHeightClass="max-h-72"
+              />
             ))}
         </div>
       )}
 
       <div className="space-y-2">
-        {current.options.map((opt) => {
+        {current.options.map((opt, optIdx) => {
           const isChosen = selectedOptionId === opt.id;
           const isCorrect = feedback?.correctOptionId === opt.id;
           let cls = 'lbt-btn w-full justify-start text-left whitespace-normal py-2.5';
@@ -257,6 +431,9 @@ export function TestRunner({
               className={cls}
               onClick={() => handleAnswer(opt.id)}
             >
+              <span className="font-mono text-[11px] text-[#8b94a8] min-w-[18px] text-center tabular-nums shrink-0">
+                {optIdx + 1}.
+              </span>
               <NeonIcon
                 name={
                   feedback
@@ -276,6 +453,12 @@ export function TestRunner({
         })}
       </div>
 
+      {!feedback && current.options.length > 0 && (
+        <div className="hidden sm:block text-[11px] text-[#5f6879] mt-2">
+          Подсказка: нажмите клавишу 1–{Math.min(9, current.options.length)} для выбора ответа
+        </div>
+      )}
+
       {feedback && (
         <div
           className={`mt-4 p-3.5 rounded-xl border text-xs leading-relaxed ${
@@ -288,12 +471,17 @@ export function TestRunner({
             <NeonIcon name={feedback.correct ? 'check-circle' : 'x-circle'} color={feedback.correct ? 'green' : 'red'} size={16} />
             {feedback.correct ? 'Верно!' : 'Неверно'}
           </div>
-          {feedback.explanation && <p className="text-[#e8ecf3]/90 whitespace-pre-wrap">{feedback.explanation}</p>}
-          <div className="mt-3">
+          {feedback.explanation && (
+            <div className="text-[#e8ecf3]/90">
+              <RichContent text={feedback.explanation} />
+            </div>
+          )}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
             <button type="button" className="lbt-btn primary text-xs" onClick={handleNext}>
               <NeonIcon name="chevron-right" color="cyan" size={14} />
-              {idx + 1 < questions.length ? 'Следующий вопрос' : 'Завершить тест'}
+              {idx + 1 < activeQuestions.length ? 'Следующий вопрос' : 'Завершить тест'}
             </button>
+            <span className="hidden sm:inline text-[11px] text-[#8b94a8]">Enter или →</span>
           </div>
         </div>
       )}

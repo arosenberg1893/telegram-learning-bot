@@ -110,6 +110,9 @@ public final class WebDtos {
             Long blockId,
             String blockTitle,
             String topicTitle,
+            Long topicId,
+            Integer blockIndex,
+            String courseTitle,
             String text,
             List<ImageDto> images,
             List<AnswerOptionDto> options
@@ -180,7 +183,8 @@ public final class WebDtos {
             int percent,
             long answered,
             long total,
-            String status
+            String status,
+            String testStatus
     ) {}
 
     public record StatsDto(

@@ -283,6 +283,9 @@ export const PREVIEW_TOPICS: Record<number, TopicStudy> = {
             blockId: 1003,
             blockTitle: 'Блок 1',
             topicTitle: '1.2 Замечательные пределы',
+            topicId: 101,
+            blockIndex: 0,
+            courseTitle: 'Математический анализ',
             text: 'Чему равен предел lim (1 + 1/n)^n при n → ∞?',
             images: [],
             options: [
@@ -392,8 +395,8 @@ export const PREVIEW_STATS: StatsData = {
   totalStudySeconds: 4380,
   mistakeCount: 1,
   courses: [
-    { courseId: 1, title: 'Математический анализ', percent: 67, answered: 2, total: 3, status: '🟡' },
-    { courseId: 2, title: 'Алгоритмы и структуры данных', percent: 100, answered: 2, total: 2, status: '🟢' },
+    { courseId: 1, title: 'Математический анализ', percent: 67, answered: 2, total: 3, status: '🟡', testStatus: '🟡' },
+    { courseId: 2, title: 'Алгоритмы и структуры данных', percent: 100, answered: 2, total: 2, status: '🟢', testStatus: '🟢' },
   ],
 };
 

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { PREVIEW_STATS } from '../previewData';
 import type { StatsData } from '../types';
-import { NeonDot, NeonIcon, statusEmojiLabel, statusEmojiToDotColor } from './NeonIcon';
+import { NeonDot, NeonIcon, statusEmojiLabel, statusEmojiToDotColor, testStatusLabel } from './NeonIcon';
 
 interface StatsTabProps {
   previewMode: boolean;
@@ -118,11 +118,25 @@ export function StatsTab({ previewMode, onNotify }: StatsTabProps) {
                           title={statusEmojiLabel(row.status)}
                           scope="course"
                           emoji={row.status}
+                          testStatus={row.testStatus}
                         />
                         <span className="text-sm font-semibold text-[#e8ecf3] truncate">{row.title}</span>
                       </div>
                       <span className="text-xs font-mono text-[#4fc3f7] tabular-nums shrink-0">
                         {row.percent}% ({row.answered}/{row.total})
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#8b94a8]">
+                      <span className="inline-flex items-center gap-1.5">
+                        <NeonDot
+                          color={statusEmojiToDotColor(row.testStatus)}
+                          scope="test"
+                          emoji={row.testStatus}
+                        />
+                        <span>
+                          Итоговый тест:{' '}
+                          <span className="text-[#e8ecf3] font-medium">{testStatusLabel(row.testStatus)}</span>
+                        </span>
                       </span>
                     </div>
                     <div className="h-2 bg-[#0d0f14] rounded-full overflow-hidden border border-[#2a3040]">
