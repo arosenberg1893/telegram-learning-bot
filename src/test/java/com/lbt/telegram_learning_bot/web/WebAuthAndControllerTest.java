@@ -341,7 +341,8 @@ class WebAuthAndControllerTest {
         when(navigationService.getAnswerOptionsForQuestion(42L)).thenReturn(List.of(correctOpt, wrongOpt));
 
         MockHttpServletRequest req = new MockHttpServletRequest();
-        req.setAttribute(WebAuthInterceptor.ATTR_PRINCIPAL, new WebAuthService.WebPrincipal(77L, "Ученик", false));
+        req.setAttribute(WebAuthInterceptor.ATTR_PRINCIPAL,
+                new WebAuthService.WebPrincipal(77L, "Ученик", false, Instant.now().plusSeconds(3600).getEpochSecond()));
 
         UserSettings settings = new UserSettings();
         settings.setShowExplanations(false);
