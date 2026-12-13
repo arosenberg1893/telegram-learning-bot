@@ -237,7 +237,7 @@ echo "✅ Собранный Jar: $(basename "$JAR")"
 
 # 7.1. Сборка веб-фронтенда в dist/ (если установлен npm)
 if [ -f "$PROJECT_DIR/package.json" ] && command -v npm >/dev/null; then
-    if [ ! -d "$PROJECT_DIR/node_modules" ]; then
+    if [ ! -d "$PROJECT_DIR/node_modules" ] || [ ! -f "$PROJECT_DIR/node_modules/.package-lock.json" ] || [ "$PROJECT_DIR/package.json" -nt "$PROJECT_DIR/node_modules/.package-lock.json" ]; then
         echo "=== Установка npm-зависимостей фронтенда ==="
         npm install --no-audit --no-fund
     fi

@@ -18,6 +18,14 @@ public interface UserStudyTimeRepository extends JpaRepository<UserStudyTime, Lo
 
     List<UserStudyTime> findByUserIdAndTopicIdIn(Long userId, List<Long> topicIds);
 
+    @Query("SELECT ust FROM UserStudyTime ust " +
+            "JOIN FETCH ust.topic t " +
+            "JOIN FETCH t.section s " +
+            "JOIN FETCH s.course c " +
+            "WHERE ust.userId = :userId " +
+            "ORDER BY ust.lastActionAt DESC NULLS LAST, ust.id DESC")
+    List<UserStudyTime> findRecentWithTopicByUserId(@Param("userId") Long userId, org.springframework.data.domain.Pageable pageable);
+
     @Query("SELECT SUM(ust.totalSeconds) FROM UserStudyTime ust WHERE ust.userId = :userId")
     Long sumTotalSecondsByUserId(@Param("userId") Long userId);
 

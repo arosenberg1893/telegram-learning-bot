@@ -278,6 +278,7 @@ public class AccountLinkService {
             target.setIncludeQuestionsInPdf(src.getIncludeQuestionsInPdf());
             target.setAutoNextOnCorrect(src.getAutoNextOnCorrect());
             target.setAutoNextBlock(src.getAutoNextBlock());
+            target.setScrollToTopOnBlock(src.getScrollToTopOnBlock());
             userSettingsRepository.save(target);
         });
     }

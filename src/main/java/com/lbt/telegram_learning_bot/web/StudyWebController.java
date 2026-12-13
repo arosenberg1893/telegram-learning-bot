@@ -171,6 +171,7 @@ public class StudyWebController {
             s.setTestQuestionsPerBlock(Math.max(1, Math.min(dto.testQuestionsPerBlock(), 20)));
             s.setAutoNextOnCorrect(dto.autoNextOnCorrect());
             s.setAutoNextBlock(dto.autoNextBlock());
+            s.setScrollToTopOnBlock(dto.scrollToTopOnBlock());
             s.setShowExplanations(!dto.autoNextOnCorrect());
             s.setIncludeQuestionsInPdf(dto.includeQuestionsInPdf());
         });
@@ -242,6 +243,7 @@ public class StudyWebController {
     private UserSettingsDto toSettingsDto(UserSettings s) {
         boolean autoNextOnCorrect = !Boolean.FALSE.equals(s.getAutoNextOnCorrect());
         boolean autoNextBlock = !Boolean.FALSE.equals(s.getAutoNextBlock());
+        boolean scrollToTopOnBlock = Boolean.TRUE.equals(s.getScrollToTopOnBlock());
         return new UserSettingsDto(
                 Boolean.TRUE.equals(s.getShuffleOptions()),
                 s.getPageSize() != null ? s.getPageSize() : 5,
@@ -249,7 +251,8 @@ public class StudyWebController {
                 !autoNextOnCorrect,
                 Boolean.TRUE.equals(s.getIncludeQuestionsInPdf()),
                 autoNextOnCorrect,
-                autoNextBlock
+                autoNextBlock,
+                scrollToTopOnBlock
         );
     }
 

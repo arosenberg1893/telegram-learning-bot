@@ -132,6 +132,22 @@ export interface TopicStudy {
   blocks: BlockItem[];
 }
 
+export interface ResumeStudyInfo {
+  available: boolean;
+  courseId: number | null;
+  courseTitle: string | null;
+  sectionId: number | null;
+  sectionTitle: string | null;
+  topicId: number | null;
+  topicTitle: string | null;
+  blockIndex: number;
+  questionIndex: number;
+  totalBlocks: number;
+  answeredCount: number;
+  questionCount: number;
+  lastAccessed: string;
+}
+
 export interface AnswerSubmitResponse {
   correct: boolean;
   correctOptionId: number | null;
@@ -164,6 +180,7 @@ export interface UserSettingsData {
   includeQuestionsInPdf: boolean;
   autoNextOnCorrect: boolean;
   autoNextBlock: boolean;
+  scrollToTopOnBlock: boolean;
 }
 
 export interface LinkStatus {

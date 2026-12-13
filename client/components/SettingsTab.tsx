@@ -9,10 +9,18 @@ interface SettingsTabProps {
   session: AuthSession;
   onSessionUpdate: (s: AuthSession) => void;
   onSettingsChanged?: (s: UserSettingsData) => void;
+  onProgressChanged?: () => void;
   onNotify: (msg: string) => void;
 }
 
-export function SettingsTab({ previewMode, session, onSessionUpdate, onSettingsChanged, onNotify }: SettingsTabProps) {
+export function SettingsTab({
+  previewMode,
+  session,
+  onSessionUpdate,
+  onSettingsChanged,
+  onProgressChanged,
+  onNotify,
+}: SettingsTabProps) {
   const [settings, setSettings] = useState<UserSettingsData>(PREVIEW_SETTINGS);
   const [linkStatus, setLinkStatus] = useState<LinkStatus>({ platforms: session.platforms, linkedBoth: false });
   const [generatedCode, setGeneratedCode] = useState<{ code: string; expiresMinutes: number } | null>(null);
@@ -92,7 +100,13 @@ export function SettingsTab({ previewMode, session, onSessionUpdate, onSettingsC
     }
     try {
       await api.resetProgress();
+      try {
+        localStorage.removeItem(`lbt_resume_pos_${session.userId}`);
+      } catch {
+        // ignore
+      }
       setConfirmReset(false);
+      onProgressChanged?.();
       onNotify('Весь учебный прогресс сброшен');
     } catch (err) {
       onNotify(err instanceof ApiError ? err.message : 'Ошибка сброса прогресса');
@@ -163,6 +177,24 @@ export function SettingsTab({ previewMode, session, onSessionUpdate, onSettingsC
             className="lbt-chk"
             checked={settings.autoNextBlock}
             onChange={(e) => saveSettings({ ...settings, autoNextBlock: e.target.checked })}
+          />
+        </label>
+
+        <label className="metric-row cursor-pointer">
+          <NeonIcon name="chevron-right" color="cyan" size={16} />
+          <div className="flex-1">
+            <div className="text-sm font-medium text-[#e8ecf3]">
+              Прокручивать страницу вверх при переходе к следующему блоку
+            </div>
+            <div className="text-xs text-[#8b94a8]">
+              Если выключено (по умолчанию) — при смене блока страница остаётся на текущей позиции.
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            className="lbt-chk"
+            checked={settings.scrollToTopOnBlock}
+            onChange={(e) => saveSettings({ ...settings, scrollToTopOnBlock: e.target.checked })}
           />
         </label>
 

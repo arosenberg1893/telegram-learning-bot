@@ -5,6 +5,7 @@ import type {
   CourseDetail,
   CourseSummary,
   QuestionItem,
+  ResumeStudyInfo,
   SectionDetail,
   StatsData,
   TopicStudy,
@@ -396,6 +397,22 @@ export const PREVIEW_STATS: StatsData = {
   ],
 };
 
+export const PREVIEW_RESUME: ResumeStudyInfo = {
+  available: true,
+  courseId: 1,
+  courseTitle: 'Математический анализ',
+  sectionId: 10,
+  sectionTitle: '1. Теория пределов',
+  topicId: 101,
+  topicTitle: '1.2 Замечательные пределы',
+  blockIndex: 0,
+  questionIndex: 0,
+  totalBlocks: 1,
+  answeredCount: 0,
+  questionCount: 1,
+  lastAccessed: '12 мин назад',
+};
+
 export const PREVIEW_SETTINGS: UserSettingsData = {
   shuffleOptions: true,
   pageSize: 5,
@@ -404,6 +421,7 @@ export const PREVIEW_SETTINGS: UserSettingsData = {
   includeQuestionsInPdf: true,
   autoNextOnCorrect: true,
   autoNextBlock: true,
+  scrollToTopOnBlock: false,
 };
 
 export const PREVIEW_ADMIN_OVERVIEW: AdminOverview = {

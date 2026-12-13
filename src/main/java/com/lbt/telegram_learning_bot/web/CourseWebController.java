@@ -246,6 +246,61 @@ public class CourseWebController {
         );
     }
 
+    @GetMapping("/study/resume")
+    @Transactional(readOnly = true)
+    public ResumeStudyDto getResumePoint(HttpServletRequest request) {
+        Long userId = principal(request).userId();
+        Optional<UserStudyTime> recentOpt = navigationService.getLastStudiedTopic(userId);
+        if (recentOpt.isEmpty()) {
+            return new ResumeStudyDto(false, null, null, null, null, null, null, 0, 0, 0, 0, 0, "");
+        }
+        UserStudyTime recent = recentOpt.get();
+        Topic topic = recent.getTopic();
+        Section section = topic.getSection();
+        Course course = section.getCourse();
+
+        List<Block> blocks = navigationService.getTopicBlocksWithQuestions(topic.getId());
+        Set<Long> answeredIds = new HashSet<>(navigationService.getAnsweredQuestionIdsForTopic(userId, topic.getId()));
+
+        int resumeBlockIdx = 0;
+        int resumeQuestionIdx = 0;
+        boolean foundUnanswered = false;
+        long totalQuestions = 0;
+
+        for (int bIdx = 0; bIdx < blocks.size(); bIdx++) {
+            Block b = blocks.get(bIdx);
+            List<Question> qs = navigationService.getQuestionsForBlock(b.getId());
+            totalQuestions += qs.size();
+            if (!foundUnanswered) {
+                for (int qIdx = 0; qIdx < qs.size(); qIdx++) {
+                    if (!answeredIds.contains(qs.get(qIdx).getId())) {
+                        resumeBlockIdx = bIdx;
+                        resumeQuestionIdx = qIdx;
+                        foundUnanswered = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        long answeredCount = Math.min(totalQuestions, answeredIds.size());
+        return new ResumeStudyDto(
+                true,
+                course.getId(),
+                course.getTitle(),
+                section.getId(),
+                section.getTitle(),
+                topic.getId(),
+                topic.getTitle(),
+                resumeBlockIdx,
+                resumeQuestionIdx,
+                blocks.size(),
+                answeredCount,
+                totalQuestions,
+                formatInstant(recent.getLastActionAt())
+        );
+    }
+
     @GetMapping("/topics/{topicId}/test")
     @Transactional(readOnly = true)
     public List<QuestionDto> getTopicTest(HttpServletRequest request, @PathVariable Long topicId) {

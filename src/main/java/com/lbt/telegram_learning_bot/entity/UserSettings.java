@@ -24,6 +24,7 @@ public class UserSettings {
     private Boolean includeQuestionsInPdf = true;   // включать вопросы и ответы в экспорт PDF
     private Boolean autoNextOnCorrect = true;       // переходить сразу к следующему вопросу при правильном ответе
     private Boolean autoNextBlock = true;           // переходить сразу к следующему блоку после последнего вопроса
+    private Boolean scrollToTopOnBlock = false;     // прокручивать страницу вверх при переходе к следующему блоку
 
     public UserSettings(Long userId, Boolean shuffleOptions, Integer pageSize,
                         Integer testQuestionsPerBlock, Boolean showExplanations, Boolean includeQuestionsInPdf) {
@@ -35,5 +36,6 @@ public class UserSettings {
         this.includeQuestionsInPdf = includeQuestionsInPdf;
         this.autoNextOnCorrect = !Boolean.TRUE.equals(showExplanations);
         this.autoNextBlock = true;
+        this.scrollToTopOnBlock = false;
     }
 }

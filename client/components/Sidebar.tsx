@@ -1,5 +1,5 @@
 import React from 'react';
-import type { AdminOverview, AuthSession, StatsData } from '../types';
+import type { AdminOverview, AuthSession, ResumeStudyInfo, StatsData } from '../types';
 import { NeonDot, NeonIcon } from './NeonIcon';
 import { formatStudyDuration } from './StatsTab';
 
@@ -7,11 +7,21 @@ interface SidebarProps {
   session: AuthSession;
   previewMode: boolean;
   stats: StatsData | null;
+  resumeInfo: ResumeStudyInfo | null;
   adminOverview: AdminOverview | null;
   onNavigate: (tab: 'courses' | 'mistakes' | 'stats' | 'settings' | 'admin' | 'runner') => void;
+  onResumeLearning: () => void;
 }
 
-export function Sidebar({ session, previewMode, stats, adminOverview, onNavigate }: SidebarProps) {
+export function Sidebar({
+  session,
+  previewMode,
+  stats,
+  resumeInfo,
+  adminOverview,
+  onNavigate,
+  onResumeLearning,
+}: SidebarProps) {
   return (
     <aside className="sidebar">
       <div className="sidebar-head">
@@ -36,6 +46,24 @@ export function Sidebar({ session, previewMode, stats, adminOverview, onNavigate
             {session.platforms.length > 0 ? session.platforms.join(' + ') : 'Веб-портал'}
           </div>
         </div>
+
+        {resumeInfo?.available && resumeInfo.topicId && (
+          <div className="svc-card space-y-2 border-[#4fc3f7]/35">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#4fc3f7] flex items-center gap-1.5">
+              <NeonIcon name="play" color="cyan" size={13} />
+              Последняя тема
+            </div>
+            <div className="text-xs font-semibold text-[#e8ecf3] leading-snug">{resumeInfo.topicTitle}</div>
+            <div className="text-[11px] text-[#8b94a8] truncate">
+              {resumeInfo.courseTitle} · Блок {resumeInfo.blockIndex + 1}
+              {resumeInfo.totalBlocks > 0 ? ` из ${resumeInfo.totalBlocks}` : ''}
+            </div>
+            <button type="button" className="lbt-btn primary w-full text-xs min-h-[34px] py-1.5" onClick={onResumeLearning}>
+              <NeonIcon name="play" color="cyan" size={13} />
+              Продолжить
+            </button>
+          </div>
+        )}
 
         {stats && (
           <div className="space-y-1.5">

@@ -373,6 +373,11 @@ public class NavigationService {
         return userProgressRepository.findDistinctAnsweredQuestionIdsByUserAndTopic(userId, topicId);
     }
 
+    public Optional<UserStudyTime> getLastStudiedTopic(Long userId) {
+        List<UserStudyTime> recent = userStudyTimeRepository.findRecentWithTopicByUserId(userId, PageRequest.of(0, 1));
+        return recent.isEmpty() ? Optional.empty() : Optional.of(recent.get(0));
+    }
+
     // ================== Статистика пользователя ==================
 
     public long getTotalStartedCourses(Long userId) {

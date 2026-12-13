@@ -12,6 +12,7 @@ import type {
   CourseDetail,
   CourseSummary,
   QuestionItem,
+  ResumeStudyInfo,
   SectionDetail,
   TopicStudy,
 } from '../types';
@@ -20,8 +21,13 @@ import { TestRunner } from './TestRunner';
 
 interface CoursesTabProps {
   previewMode: boolean;
+  userId?: number;
   autoNextOnCorrect?: boolean;
   autoNextBlock?: boolean;
+  scrollToTopOnBlock?: boolean;
+  resumeInfo?: ResumeStudyInfo | null;
+  resumeTrigger?: { topicId: number; blockIndex: number; questionIndex: number; nonce: number } | null;
+  onResumeLearning?: () => void;
   onUpdateAutoSettings?: (patch: { autoNextOnCorrect?: boolean; autoNextBlock?: boolean }) => void;
   onNotify: (msg: string) => void;
   onProgressChanged?: () => void;
@@ -80,8 +86,13 @@ function ProgressBar({
 
 export function CoursesTab({
   previewMode,
+  userId,
   autoNextOnCorrect = true,
   autoNextBlock = true,
+  scrollToTopOnBlock = false,
+  resumeInfo,
+  resumeTrigger,
+  onResumeLearning,
   onUpdateAutoSettings,
   onNotify,
   onProgressChanged,
@@ -141,18 +152,55 @@ export function CoursesTab({
     }
   };
 
-  const openTopic = async (topicId: number) => {
+  const openTopic = async (topicId: number, initialBlockIdx = 0, initialQuestionIdx = 0) => {
     try {
       const detail = previewMode ? PREVIEW_TOPICS[topicId] : await api.getTopic(topicId);
       if (detail) {
+        const maxBlockIdx = Math.max(0, detail.blocks.length - 1);
+        const safeBlockIdx = Math.max(0, Math.min(initialBlockIdx, maxBlockIdx));
+        const blockQCount = detail.blocks[safeBlockIdx]?.questions.length ?? 0;
+        const safeQuestionIdx =
+          blockQCount > 0 ? Math.max(0, Math.min(initialQuestionIdx, blockQCount - 1)) : 0;
+
         setBlockAnswers({});
         setTopicAnsweredIds(detail.answeredQuestionIds ?? []);
-        setView({ kind: 'topic', topic: detail, blockIdx: 0, questionIdx: 0, blockCompleted: false });
+        setView({
+          kind: 'topic',
+          topic: detail,
+          blockIdx: safeBlockIdx,
+          questionIdx: safeQuestionIdx,
+          blockCompleted: false,
+        });
+        onProgressChanged?.();
       }
     } catch (err) {
       onNotify(err instanceof ApiError ? err.message : 'Не удалось открыть тему');
     }
   };
+
+  useEffect(() => {
+    if (!resumeTrigger) return;
+    openTopic(resumeTrigger.topicId, resumeTrigger.blockIndex, resumeTrigger.questionIndex);
+  }, [resumeTrigger?.nonce]);
+
+  useEffect(() => {
+    if (view.kind !== 'topic' || userId === undefined) return;
+    try {
+      const totalQs = view.topic.blocks.reduce((sum, b) => sum + b.questions.length, 0);
+      const answeredCount = Math.min(totalQs, topicAnsweredIds.length);
+      localStorage.setItem(
+        `lbt_resume_pos_${userId}`,
+        JSON.stringify({
+          topicId: view.topic.id,
+          blockIndex: view.blockIdx,
+          questionIndex: view.questionIdx,
+          answeredCount,
+        })
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [view, topicAnsweredIds, userId]);
 
   const startTest = async (
     kind: 'TOPIC' | 'SECTION' | 'COURSE',
@@ -215,7 +263,9 @@ export function CoursesTab({
           ? { ...prev, blockIdx: nextBlockIdx, questionIdx: 0, blockCompleted: false }
           : prev
       );
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (scrollToTopOnBlock) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
       return;
     }
 
@@ -318,6 +368,9 @@ export function CoursesTab({
 
     const switchBlock = (nextBlockIdx: number) => {
       setView({ kind: 'topic', topic, blockIdx: nextBlockIdx, questionIdx: 0, blockCompleted: false });
+      if (scrollToTopOnBlock) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
     };
 
     return (
@@ -799,12 +852,66 @@ export function CoursesTab({
   }
 
   return (
-    <div className="lbt-card">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <span className="lbt-card-title mb-0">
-          <NeonIcon name="book" color="cyan" size={15} />
-          Каталог курсов
-        </span>
+    <div className="space-y-3">
+      {resumeInfo?.available && resumeInfo.topicId && (
+        <div className="lbt-card border-[#4fc3f7]/45 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="lbt-card-title mb-0 text-[#4fc3f7]">
+              <NeonIcon name="play" color="cyan" size={14} />
+              Продолжить обучение
+            </span>
+            {resumeInfo.lastAccessed && (
+              <span className="text-[11px] text-[#8b94a8] tabular-nums">{resumeInfo.lastAccessed}</span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="text-xs text-[#8b94a8] truncate">
+                {resumeInfo.courseTitle} · {resumeInfo.sectionTitle}
+              </div>
+              <div className="text-base font-bold text-[#e8ecf3] truncate">{resumeInfo.topicTitle}</div>
+              <div className="text-xs text-[#8b94a8] tabular-nums">
+                {resumeInfo.totalBlocks > 0
+                  ? `Блок ${resumeInfo.blockIndex + 1} из ${resumeInfo.totalBlocks}`
+                  : 'Материал темы'}
+                {resumeInfo.questionCount > 0 && resumeInfo.answeredCount >= resumeInfo.questionCount
+                  ? ' · Все вопросы пройдены (можно пройти тест темы)'
+                  : resumeInfo.questionCount > 0
+                    ? ` · Вопрос ${resumeInfo.questionIndex + 1}`
+                    : ''}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="lbt-btn primary text-xs shrink-0"
+              onClick={() =>
+                onResumeLearning
+                  ? onResumeLearning()
+                  : openTopic(resumeInfo.topicId!, resumeInfo.blockIndex, resumeInfo.questionIndex)
+              }
+            >
+              <NeonIcon name="play" color="cyan" size={14} />
+              Продолжить
+            </button>
+          </div>
+
+          <ProgressBar
+            label="Прогресс темы"
+            answered={resumeInfo.answeredCount}
+            total={resumeInfo.questionCount}
+            compact
+          />
+        </div>
+      )}
+
+      <div className="lbt-card">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <span className="lbt-card-title mb-0">
+            <NeonIcon name="book" color="cyan" size={15} />
+            Каталог курсов
+          </span>
         <div className="flex gap-1.5">
           <button
             type="button"
@@ -873,6 +980,7 @@ export function CoursesTab({
           ))}
         </div>
       )}
+      </div>
     </div>
   );
 }

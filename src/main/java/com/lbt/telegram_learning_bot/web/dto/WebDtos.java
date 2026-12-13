@@ -139,6 +139,22 @@ public final class WebDtos {
             List<BlockDto> blocks
     ) {}
 
+    public record ResumeStudyDto(
+            boolean available,
+            Long courseId,
+            String courseTitle,
+            Long sectionId,
+            String sectionTitle,
+            Long topicId,
+            String topicTitle,
+            int blockIndex,
+            int questionIndex,
+            int totalBlocks,
+            long answeredCount,
+            long questionCount,
+            String lastAccessed
+    ) {}
+
     public record AnswerSubmitRequest(
             Long questionId,
             Long optionId,
@@ -183,7 +199,8 @@ public final class WebDtos {
             boolean showExplanations,
             boolean includeQuestionsInPdf,
             boolean autoNextOnCorrect,
-            boolean autoNextBlock
+            boolean autoNextBlock,
+            boolean scrollToTopOnBlock
     ) {}
 
     public record LinkStatusDto(

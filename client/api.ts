@@ -11,6 +11,7 @@ import type {
   LinkStatus,
   PendingImageItem,
   QuestionItem,
+  ResumeStudyInfo,
   SectionDetail,
   StatsData,
   TopicStudy,
@@ -136,6 +137,7 @@ export const api = {
       body: JSON.stringify({ testType, testId, correctCount, wrongCount }),
     }),
   getMistakes: () => request<QuestionItem[]>('/api/study/mistakes'),
+  getResumeStudy: () => request<ResumeStudyInfo>('/api/study/resume'),
 
   getStats: () => request<StatsData>('/api/stats'),
   getSettings: () => request<UserSettingsData>('/api/settings'),

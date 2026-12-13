@@ -9,8 +9,8 @@ import { RunnerTab } from './components/RunnerTab';
 import { SettingsTab } from './components/SettingsTab';
 import { Sidebar } from './components/Sidebar';
 import { StatsTab } from './components/StatsTab';
-import { PREVIEW_ADMIN_OVERVIEW, PREVIEW_SETTINGS, PREVIEW_STATS } from './previewData';
-import type { AdminOverview, AuthSession, StatsData, UserSettingsData } from './types';
+import { PREVIEW_ADMIN_OVERVIEW, PREVIEW_RESUME, PREVIEW_SETTINGS, PREVIEW_STATS } from './previewData';
+import type { AdminOverview, AuthSession, ResumeStudyInfo, StatsData, UserSettingsData } from './types';
 
 type TabId = 'courses' | 'mistakes' | 'stats' | 'settings' | 'admin' | 'runner';
 
@@ -28,6 +28,13 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('courses');
 
   const [stats, setStats] = useState<StatsData | null>(null);
+  const [resumeInfo, setResumeInfo] = useState<ResumeStudyInfo | null>(null);
+  const [resumeTrigger, setResumeTrigger] = useState<{
+    topicId: number;
+    blockIndex: number;
+    questionIndex: number;
+    nonce: number;
+  } | null>(null);
   const [adminOverview, setAdminOverview] = useState<AdminOverview | null>(null);
   const [userSettings, setUserSettings] = useState<UserSettingsData>(PREVIEW_SETTINGS);
   const [toast, setToast] = useState<string | null>(null);
@@ -71,10 +78,12 @@ export default function App() {
     if (!session) return;
     if (previewMode) {
       setStats(PREVIEW_STATS);
+      setResumeInfo(PREVIEW_RESUME);
       setAdminOverview(session.admin ? PREVIEW_ADMIN_OVERVIEW : null);
       return;
     }
     api.getStats().then(setStats).catch(() => {});
+    api.getResumeStudy().then(setResumeInfo).catch(() => {});
     api.getSettings().then(setUserSettings).catch(() => {});
     if (session.admin) {
       api
@@ -145,10 +154,55 @@ export default function App() {
     setPreviewMode(false);
     setSession(null);
     setStats(null);
+    setResumeInfo(null);
+    setResumeTrigger(null);
     setAdminOverview(null);
     setUserSettings(PREVIEW_SETTINGS);
     setActiveTab('courses');
   };
+
+  const getEffectiveResumePosition = useCallback(
+    (info: ResumeStudyInfo | null) => {
+      if (!info || !info.available || !info.topicId) return null;
+      let blockIndex = info.blockIndex;
+      let questionIndex = info.questionIndex;
+      if (session) {
+        try {
+          const raw = localStorage.getItem(`lbt_resume_pos_${session.userId}`);
+          if (raw) {
+            const saved = JSON.parse(raw) as {
+              topicId?: number;
+              blockIndex?: number;
+              questionIndex?: number;
+              answeredCount?: number;
+            };
+            if (
+              saved.topicId === info.topicId &&
+              saved.answeredCount === info.answeredCount &&
+              typeof saved.blockIndex === 'number' &&
+              typeof saved.questionIndex === 'number' &&
+              (saved.blockIndex > blockIndex ||
+                (saved.blockIndex === blockIndex && saved.questionIndex > questionIndex))
+            ) {
+              blockIndex = saved.blockIndex;
+              questionIndex = saved.questionIndex;
+            }
+          }
+        } catch {
+          // ignore invalid localStorage entry
+        }
+      }
+      return { topicId: info.topicId, blockIndex, questionIndex };
+    },
+    [session]
+  );
+
+  const handleResumeLearning = useCallback(() => {
+    const target = getEffectiveResumePosition(resumeInfo);
+    if (!target) return;
+    setActiveTab('courses');
+    setResumeTrigger({ ...target, nonce: Date.now() });
+  }, [resumeInfo, getEffectiveResumePosition]);
 
   const tabs: { id: TabId; label: string; icon: React.ComponentProps<typeof NeonIcon>['name']; color: React.ComponentProps<typeof NeonIcon>['color'] }[] = [
     { id: 'courses', label: 'Курсы', icon: 'book', color: 'cyan' },
@@ -237,8 +291,13 @@ export default function App() {
               {activeTab === 'courses' && (
                 <CoursesTab
                   previewMode={previewMode}
+                  userId={session.userId}
                   autoNextOnCorrect={userSettings.autoNextOnCorrect}
                   autoNextBlock={userSettings.autoNextBlock}
+                  scrollToTopOnBlock={userSettings.scrollToTopOnBlock}
+                  resumeInfo={resumeInfo}
+                  resumeTrigger={resumeTrigger}
+                  onResumeLearning={handleResumeLearning}
                   onUpdateAutoSettings={handleUpdateAutoSettings}
                   onNotify={notify}
                   onProgressChanged={refreshSidebar}
@@ -263,6 +322,7 @@ export default function App() {
                     refreshSidebar();
                   }}
                   onSettingsChanged={setUserSettings}
+                  onProgressChanged={refreshSidebar}
                   onNotify={notify}
                 />
               )}
@@ -276,8 +336,10 @@ export default function App() {
               session={session}
               previewMode={previewMode}
               stats={stats}
+              resumeInfo={resumeInfo}
               adminOverview={adminOverview}
               onNavigate={setActiveTab}
+              onResumeLearning={handleResumeLearning}
             />
           </div>
         </>

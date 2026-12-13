@@ -364,4 +364,67 @@ class WebAuthAndControllerTest {
         assertThat(rightShown.correct()).isTrue();
         assertThat(rightShown.explanation()).isEqualTo("Детальный разбор вопроса");
     }
+
+    @Test
+    @DisplayName("CourseWebController.getResumePoint locates exact block and first unanswered question")
+    void resumeStudyLocatesNextUnansweredQuestion() {
+        CourseWebController controller = new CourseWebController(
+                navigationService, userSettingsService, courseRepository, sectionRepository,
+                topicRepository, blockImageRepository, questionImageRepository,
+                materialPdfGenerator, pdfExportService
+        );
+
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setAttribute(WebAuthInterceptor.ATTR_PRINCIPAL,
+                new WebAuthService.WebPrincipal(77L, "Ученик", false, Instant.now().plusSeconds(3600).getEpochSecond()));
+
+        when(navigationService.getLastStudiedTopic(77L)).thenReturn(Optional.empty());
+        assertThat(controller.getResumePoint(req).available()).isFalse();
+
+        Course course = new Course();
+        course.setId(1L);
+        course.setTitle("Логика");
+        Section section = new Section();
+        section.setId(2L);
+        section.setTitle("Раздел 1");
+        section.setCourse(course);
+        Topic topic = new Topic();
+        topic.setId(3L);
+        topic.setTitle("Тема 1");
+        topic.setSection(section);
+
+        Block b1 = new Block();
+        b1.setId(10L);
+        b1.setOrderIndex(0);
+        Block b2 = new Block();
+        b2.setId(20L);
+        b2.setOrderIndex(1);
+
+        Question q1 = new Question();
+        q1.setId(101L);
+        Question q2 = new Question();
+        q2.setId(102L);
+        Question q3 = new Question();
+        q3.setId(103L);
+
+        UserStudyTime ust = new UserStudyTime();
+        ust.setUserId(77L);
+        ust.setTopic(topic);
+        ust.setLastActionAt(Instant.now());
+
+        when(navigationService.getLastStudiedTopic(77L)).thenReturn(Optional.of(ust));
+        when(navigationService.getTopicBlocksWithQuestions(3L)).thenReturn(List.of(b1, b2));
+        when(navigationService.getQuestionsForBlock(10L)).thenReturn(List.of(q1));
+        when(navigationService.getQuestionsForBlock(20L)).thenReturn(List.of(q2, q3));
+        when(navigationService.getAnsweredQuestionIdsForTopic(77L, 3L)).thenReturn(List.of(101L, 102L));
+
+        var res = controller.getResumePoint(req);
+        assertThat(res.available()).isTrue();
+        assertThat(res.topicId()).isEqualTo(3L);
+        assertThat(res.blockIndex()).isEqualTo(1);
+        assertThat(res.questionIndex()).isEqualTo(1);
+        assertThat(res.totalBlocks()).isEqualTo(2);
+        assertThat(res.answeredCount()).isEqualTo(2);
+        assertThat(res.questionCount()).isEqualTo(3);
+    }
 }
