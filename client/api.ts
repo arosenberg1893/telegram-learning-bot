@@ -99,6 +99,18 @@ export const api = {
     request<AuthSession>('/api/auth/test/admin', { method: 'POST' }),
   loginTestStudent: () =>
     request<AuthSession>('/api/auth/test/student', { method: 'POST' }),
+  testLogin: (role: 'ADMIN' | 'STUDENT', password?: string) =>
+    request<AuthSession>('/api/auth/test', { method: 'POST', body: JSON.stringify({ role, password }) }),
+  requestEmailCode: (email: string) =>
+    request<{ success: boolean; email: string }>('/api/auth/request-code', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }),
+  verifyEmailCode: (email: string, code: string) =>
+    request<AuthSession>('/api/auth/verify-code', {
+      method: 'POST',
+      body: JSON.stringify({ email, code }),
+    }),
   loginGoogle: (credential?: string, email?: string, name?: string) =>
     request<AuthSession>('/api/auth/login/google', { method: 'POST', body: JSON.stringify({ credential, email, name }) }),
   loginTelegram: (data: { id: number; first_name?: string; username?: string; auth_date?: string; hash?: string }) =>

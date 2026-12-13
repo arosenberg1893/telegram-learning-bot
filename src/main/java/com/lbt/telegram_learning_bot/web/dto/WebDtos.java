@@ -14,6 +14,7 @@ public final class WebDtos {
             boolean admin,
             boolean bootstrapRequired,
             boolean testingMode,
+            boolean testingPasswordRequired,
             boolean maintenanceMode,
             List<String> platforms,
             String googleClientId,
@@ -25,6 +26,9 @@ public final class WebDtos {
     public record StudentLoginRequest(String name) {}
     public record GoogleLoginRequest(String credential, String email, String name) {}
     public record TelegramLoginRequest(Long id, String first_name, String username, String auth_date, String hash) {}
+    public record RequestEmailCodeRequest(String email) {}
+    public record VerifyEmailCodeRequest(String email, String code) {}
+    public record TestLoginRequest(String role, String password) {}
 
     public record CourseSummaryDto(
             Long id,

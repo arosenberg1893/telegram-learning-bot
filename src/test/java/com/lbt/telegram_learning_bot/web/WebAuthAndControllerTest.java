@@ -46,6 +46,7 @@ class WebAuthAndControllerTest {
     @Mock private WebAdminCredentialRepository credentialRepository;
     @Mock private AccountLinkService accountLinkService;
     @Mock private UserSettingsService userSettingsService;
+    @Mock private UserRepository userRepository;
     @Mock private MaintenanceModeService maintenanceModeService;
 
     @Mock private NavigationService navigationService;
@@ -81,7 +82,8 @@ class WebAuthAndControllerTest {
                 credentialRepository,
                 accountLinkService,
                 userSettingsService,
-                objectMapper
+                objectMapper,
+                userRepository
         );
         ReflectionTestUtils.setField(authService, "configuredSecret", "");
         ReflectionTestUtils.setField(authService, "configuredAdminPassword", "");
@@ -426,5 +428,61 @@ class WebAuthAndControllerTest {
         assertThat(res.totalBlocks()).isEqualTo(2);
         assertThat(res.answeredCount()).isEqualTo(2);
         assertThat(res.questionCount()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("requestEmailCode and verifyEmailCode work end-to-end and promote admin.email")
+    void emailOtpFlowWithAdminPromotion() {
+        ReflectionTestUtils.setField(authService, "adminEmail", "rosenberg1893@gmail.com");
+        when(userSettingsService.getSettings(any())).thenReturn(new UserSettings());
+        when(accountLinkService.getLinkedPlatforms(any())).thenReturn(List.of());
+
+        // 1. Regular student email
+        User student = new User();
+        student.setEmail("student@mail.ru");
+        student.setRole("STUDENT");
+        when(userRepository.findByEmailIgnoreCase("student@mail.ru")).thenReturn(Optional.of(student));
+
+        authService.requestEmailCode("student@mail.ru");
+        assertThat(student.getAuthCode()).isNotNull().hasSize(6);
+
+        var studentSession = authService.verifyEmailCode("student@mail.ru", student.getAuthCode());
+        assertThat(studentSession.admin()).isFalse();
+        assertThat(studentSession.token()).contains(".");
+        assertThat(student.getAuthCode()).isNull();
+
+        // 2. Admin email automatically promoted to ADMIN
+        User admin = new User();
+        admin.setEmail("rosenberg1893@gmail.com");
+        admin.setRole("STUDENT");
+        when(userRepository.findByEmailIgnoreCase("rosenberg1893@gmail.com")).thenReturn(Optional.of(admin));
+        when(adminUserRepository.existsByUserId(any())).thenReturn(true);
+
+        authService.requestEmailCode("rosenberg1893@gmail.com");
+        assertThat(admin.getAuthCode()).isNotNull().hasSize(6);
+
+        var adminSession = authService.verifyEmailCode("rosenberg1893@gmail.com", admin.getAuthCode());
+        assertThat(adminSession.admin()).isTrue();
+        assertThat(admin.getRole()).isEqualTo("ADMIN");
+        assertThat(adminSession.token()).contains(".");
+    }
+
+    @Test
+    @DisplayName("testLogin validates testing password when configured")
+    void testLoginPasswordValidation() {
+        ReflectionTestUtils.setField(authService, "testingMode", true);
+        ReflectionTestUtils.setField(authService, "testingPassword", "secretpass");
+
+        // Wrong password throws SecurityException
+        assertThatThrownBy(() -> authService.testLogin("ADMIN", "wrong"))
+                .isInstanceOf(SecurityException.class);
+
+        // Correct password succeeds
+        when(adminUserRepository.existsByUserId(any())).thenReturn(true);
+        when(userSettingsService.getSettings(any())).thenReturn(new UserSettings());
+        when(accountLinkService.getLinkedPlatforms(any())).thenReturn(List.of());
+
+        var adminSession = authService.testLogin("ADMIN", "secretpass");
+        assertThat(adminSession.admin()).isTrue();
     }
 }

@@ -5,6 +5,7 @@ export interface AuthStatus {
   admin: boolean;
   bootstrapRequired: boolean;
   testingMode: boolean;
+  testingPasswordRequired?: boolean;
   maintenanceMode: boolean;
   platforms: string[];
   googleClientId?: string | null;

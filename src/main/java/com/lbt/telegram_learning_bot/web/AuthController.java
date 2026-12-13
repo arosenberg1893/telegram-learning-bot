@@ -34,11 +34,12 @@ public class AuthController {
                 (WebAuthService.WebPrincipal) request.getAttribute(WebAuthInterceptor.ATTR_PRINCIPAL);
         boolean bootstrap = webAuthService.isBootstrapRequired();
         boolean testingMode = webAuthService.isTestingMode();
+        boolean testingPasswordRequired = webAuthService.isTestingPasswordRequired();
         boolean maintenance = maintenanceModeService.isMaintenance();
         String googleClientId = webAuthService.getGoogleClientId();
         String botUsername = webAuthService.getTelegramBotUsername();
         if (principal == null) {
-            return new AuthStatusResponse(false, null, null, false, bootstrap, testingMode, maintenance, List.of(), googleClientId, botUsername);
+            return new AuthStatusResponse(false, null, null, false, bootstrap, testingMode, testingPasswordRequired, maintenance, List.of(), googleClientId, botUsername);
         }
         List<String> platforms = accountLinkService.getLinkedPlatforms(principal.userId()).stream()
                 .map(Platform::name).toList();
@@ -49,11 +50,36 @@ public class AuthController {
                 principal.admin(),
                 bootstrap,
                 testingMode,
+                testingPasswordRequired,
                 maintenance,
                 platforms,
                 googleClientId,
                 botUsername
         );
+    }
+
+    @PostMapping("/auth/request-code")
+    public Map<String, Object> requestEmailCode(@RequestBody RequestEmailCodeRequest req) {
+        if (req == null || req.email() == null || req.email().isBlank()) {
+            throw new IllegalArgumentException("Введите email");
+        }
+        webAuthService.requestEmailCode(req.email());
+        return Map.of("success", true, "email", req.email().trim().toLowerCase());
+    }
+
+    @PostMapping("/auth/verify-code")
+    public WebAuthService.AuthSessionResult verifyEmailCode(@RequestBody VerifyEmailCodeRequest req) {
+        if (req == null || req.email() == null || req.code() == null) {
+            throw new IllegalArgumentException("Введите email и код подтверждения");
+        }
+        return webAuthService.verifyEmailCode(req.email(), req.code());
+    }
+
+    @PostMapping("/auth/test")
+    public WebAuthService.AuthSessionResult loginTestCustom(@RequestBody TestLoginRequest req) {
+        String role = req != null && req.role() != null ? req.role() : "STUDENT";
+        String password = req != null ? req.password() : null;
+        return webAuthService.testLogin(role, password);
     }
 
     @PostMapping("/auth/test/admin")
