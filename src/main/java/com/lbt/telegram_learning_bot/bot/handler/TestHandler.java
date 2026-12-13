@@ -180,7 +180,7 @@ public class TestHandler extends BaseHandler {
     }
 
     private void updateAfterAnswer(Long userId, Long questionId, boolean correct, UserContext context) {
-        boolean isLearning = !context.isTestMode();
+        boolean isLearning = !context.isTestMode() || TEST_TYPE_MISTAKE.equals(context.getTestType());
         navigationService.saveAnswerProgress(userId, questionId, correct, isLearning);
 
         if (correct) {

@@ -123,6 +123,10 @@ public interface UserProgressRepository extends JpaRepository<UserProgress, Long
             "WHERE p.userId = :userId AND p.mode = 'learning' AND p.course.id IN :courseIds AND p.question IS NOT NULL")
     List<Object[]> findLearningAnswersByUserAndCourses(@Param("userId") Long userId, @Param("courseIds") List<Long> courseIds);
 
+    @Query("SELECT p.course.id, p.question.id, p.answerResult, p.completedAt FROM UserProgress p " +
+            "WHERE p.userId = :userId AND p.mode = 'test' AND p.course.id IN :courseIds AND p.question IS NOT NULL")
+    List<Object[]> findTestAnswersByUserAndCourses(@Param("userId") Long userId, @Param("courseIds") List<Long> courseIds);
+
     @Modifying
     @Transactional
     @Query("DELETE FROM UserProgress up WHERE up.question.id = :questionId")

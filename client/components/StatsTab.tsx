@@ -113,7 +113,12 @@ export function StatsTab({ previewMode, onNotify }: StatsTabProps) {
                   <div key={row.courseId} className="svc-card space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
-                        <NeonDot color={statusEmojiToDotColor(row.status)} title={statusEmojiLabel(row.status)} />
+                        <NeonDot
+                          color={statusEmojiToDotColor(row.status)}
+                          title={statusEmojiLabel(row.status)}
+                          scope="course"
+                          emoji={row.status}
+                        />
                         <span className="text-sm font-semibold text-[#e8ecf3] truncate">{row.title}</span>
                       </div>
                       <span className="text-xs font-mono text-[#4fc3f7] tabular-nums shrink-0">

@@ -159,30 +159,41 @@ public class NavigationService {
 
     // ================== Прогресс и статусы ==================
 
-    /** Возвращает последний прогресс по каждому вопросу темы в заданном режиме. */
-    private Map<Long, UserProgress> getLatestProgressForTopic(Long userId, Long topicId, String mode) {
+    /** Возвращает последний прогресс по каждому вопросу темы (по всем режимам: обучение и тесты). */
+    private Map<Long, UserProgress> getLatestProgressForTopic(Long userId, Long topicId) {
         Map<Long, UserProgress> latest = new HashMap<>();
-        for (UserProgress p : userProgressRepository.findByUserIdAndTopicIdAndMode(userId, topicId, mode)) {
+        List<UserProgress> combined = new ArrayList<>(
+                userProgressRepository.findByUserIdAndTopicIdAndMode(userId, topicId, MODE_LEARNING));
+        combined.addAll(userProgressRepository.findByUserIdAndTopicIdAndMode(userId, topicId, MODE_TEST));
+        for (UserProgress p : combined) {
+            if (p.getQuestion() == null) continue;
             Long qid = p.getQuestion().getId();
-            UserProgress existing = latest.get(qid);
-            if (existing == null || p.getCompletedAt().isAfter(existing.getCompletedAt())) {
-                latest.put(qid, p);
-            }
+            latest.merge(qid, p, NavigationService::pickNewerProgress);
         }
         return latest;
+    }
+
+    private static UserProgress pickNewerProgress(UserProgress existing, UserProgress candidate) {
+        Instant exAt = existing.getCompletedAt();
+        Instant candAt = candidate.getCompletedAt();
+        if (exAt == null) return candidate;
+        if (candAt == null) return existing;
+        if (candAt.isAfter(exAt)) return candidate;
+        if (candAt.equals(exAt) && Boolean.TRUE.equals(candidate.getAnswerResult())) return candidate;
+        return existing;
     }
 
     private String getTopicLearningStatus(Long userId, Long topicId) {
         List<Question> questions = getAllQuestionsForTopic(topicId);
         if (questions.isEmpty()) return EMOJI_NOT_STARTED;
 
-        Map<Long, UserProgress> progressMap = getLatestProgressForTopic(userId, topicId, MODE_LEARNING);
+        Map<Long, UserProgress> progressMap = getLatestProgressForTopic(userId, topicId);
         int answered = 0, correct = 0;
         for (Question q : questions) {
             UserProgress p = progressMap.get(q.getId());
             if (p != null) {
                 answered++;
-                if (p.getAnswerResult()) correct++;
+                if (Boolean.TRUE.equals(p.getAnswerResult())) correct++;
             }
         }
 
@@ -212,9 +223,10 @@ public class NavigationService {
         Map<Long, Long> questionCountByTopic = questionRepository.countByTopicIds(topicIds)
                 .stream().collect(Collectors.toMap(arr -> (Long) arr[0], arr -> (Long) arr[1]));
 
-        // Batch: весь прогресс пользователя по этим темам за один запрос
-        List<UserProgress> allProgress = userProgressRepository
-                .findByUserIdAndTopicIdsAndMode(userId, topicIds, MODE_LEARNING);
+        // Batch: весь прогресс пользователя по этим темам (обучение + тесты)
+        List<UserProgress> allProgress = new ArrayList<>(
+                userProgressRepository.findByUserIdAndTopicIdsAndMode(userId, topicIds, MODE_LEARNING));
+        allProgress.addAll(userProgressRepository.findByUserIdAndTopicIdsAndMode(userId, topicIds, MODE_TEST));
 
         // Группируем прогресс по теме → вопросу, оставляя только последний
         Map<Long, Map<Long, UserProgress>> latestByTopicAndQuestion = new HashMap<>();
@@ -223,8 +235,7 @@ public class NavigationService {
             Long qid = p.getQuestion().getId();
             latestByTopicAndQuestion
                     .computeIfAbsent(topicId, k -> new HashMap<>())
-                    .merge(qid, p, (existing, newer) ->
-                            newer.getCompletedAt().isAfter(existing.getCompletedAt()) ? newer : existing);
+                    .merge(qid, p, NavigationService::pickNewerProgress);
         }
 
         boolean anyLearning = false;
@@ -265,8 +276,9 @@ public class NavigationService {
         Map<Long, Long> questionCountByTopic = questionRepository.countByTopicIds(allTopicIds)
                 .stream().collect(Collectors.toMap(arr -> (Long) arr[0], arr -> (Long) arr[1]));
 
-        List<UserProgress> allProgress = userProgressRepository
-                .findByUserIdAndTopicIdsAndMode(userId, allTopicIds, MODE_LEARNING);
+        List<UserProgress> allProgress = new ArrayList<>(
+                userProgressRepository.findByUserIdAndTopicIdsAndMode(userId, allTopicIds, MODE_LEARNING));
+        allProgress.addAll(userProgressRepository.findByUserIdAndTopicIdsAndMode(userId, allTopicIds, MODE_TEST));
 
         Map<Long, Map<Long, UserProgress>> latestByTopicAndQuestion = new HashMap<>();
         for (UserProgress p : allProgress) {
@@ -274,8 +286,7 @@ public class NavigationService {
             Long qid = p.getQuestion().getId();
             latestByTopicAndQuestion
                     .computeIfAbsent(topicId, k -> new HashMap<>())
-                    .merge(qid, p, (existing, newer) ->
-                            newer.getCompletedAt().isAfter(existing.getCompletedAt()) ? newer : existing);
+                    .merge(qid, p, NavigationService::pickNewerProgress);
         }
 
         boolean anyLearning = false;
@@ -699,10 +710,13 @@ public class NavigationService {
                 .countDistinctAnsweredQuestionsByUserAndCourses(userId, courseIds)
                 .stream().collect(Collectors.toMap(arr -> (Long) arr[0], arr -> (Long) arr[1]));
 
-        // Берём только последний ответ в режиме обучения по каждому вопросу каждого курса
+        // Берём только последний ответ по каждому вопросу каждого курса (обучение + тесты)
         record Attempt(boolean correct, Instant completedAt) {}
         Map<Long, Map<Long, Attempt>> latestByCourseAndQuestion = new HashMap<>();
-        for (Object[] row : userProgressRepository.findLearningAnswersByUserAndCourses(userId, courseIds)) {
+        List<Object[]> allAnswerRows = new ArrayList<>(
+                userProgressRepository.findLearningAnswersByUserAndCourses(userId, courseIds));
+        allAnswerRows.addAll(userProgressRepository.findTestAnswersByUserAndCourses(userId, courseIds));
+        for (Object[] row : allAnswerRows) {
             Long cId = (Long) row[0];
             Long qId = (Long) row[1];
             boolean isCorrect = Boolean.TRUE.equals(row[2]);
@@ -710,7 +724,11 @@ public class NavigationService {
             latestByCourseAndQuestion
                     .computeIfAbsent(cId, k -> new HashMap<>())
                     .merge(qId, new Attempt(isCorrect, at),
-                            (existing, newer) -> newer.completedAt().isAfter(existing.completedAt()) ? newer : existing);
+                            (existing, newer) -> {
+                                if (newer.completedAt().isAfter(existing.completedAt())) return newer;
+                                if (newer.completedAt().equals(existing.completedAt()) && newer.correct()) return newer;
+                                return existing;
+                            });
         }
 
         Map<Long, Long> correctMap = new HashMap<>();

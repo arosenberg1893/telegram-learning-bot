@@ -489,6 +489,25 @@ input[type="range"].lbt-range::-webkit-slider-thumb {
 .neon-dot.orange { color: #f97316; }
 .neon-dot.red { color: #ef4444; }
 .neon-dot.gray { color: #8b94a8; }
+.neon-dot.help { cursor: help; }
+
+.neon-dot-tooltip {
+  position: fixed;
+  z-index: 9999;
+  width: 280px;
+  max-width: calc(100vw - 24px);
+  background: rgba(15, 19, 28, 0.96);
+  border: 1px solid rgba(79, 195, 247, 0.42);
+  border-radius: 12px;
+  padding: 10px 12px;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.45;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7), 0 0 16px rgba(79, 195, 247, 0.16);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  pointer-events: none;
+}
 
 /* === MODAL & TOAST === */
 .modal-bg {

@@ -17,7 +17,7 @@ import type {
   TopicStudy,
 } from '../types';
 import { NeonDot, NeonIcon, statusEmojiLabel, statusEmojiToDotColor } from './NeonIcon';
-import { TestRunner } from './TestRunner';
+import { TestRunner, type TestAction } from './TestRunner';
 
 interface CoursesTabProps {
   previewMode: boolean;
@@ -44,6 +44,7 @@ type ViewState =
       questions: QuestionItem[];
       testType?: 'TOPIC' | 'SECTION' | 'COURSE';
       testId?: number;
+      nextActions?: TestAction[];
       back: () => void;
     };
 
@@ -102,9 +103,38 @@ export function CoursesTab({
   const [courses, setCourses] = useState<CourseSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<ViewState>({ kind: 'list' });
+  const [courseCtx, setCourseCtx] = useState<CourseDetail | null>(null);
+  const [sectionCtx, setSectionCtx] = useState<SectionDetail | null>(null);
   const [blockAnswers, setBlockAnswers] = useState<Record<number, { selected: number; res: AnswerSubmitResponse }>>({});
   const [topicAnsweredIds, setTopicAnsweredIds] = useState<number[]>([]);
   const [submittingQuestionId, setSubmittingQuestionId] = useState<number | null>(null);
+
+  const ensureCourseCtx = async (courseId: number): Promise<CourseDetail | null> => {
+    if (courseCtx && courseCtx.id === courseId) return courseCtx;
+    try {
+      const detail = previewMode ? PREVIEW_COURSE_DETAILS[courseId] : await api.getCourse(courseId);
+      if (detail) setCourseCtx(detail);
+      return detail ?? null;
+    } catch {
+      return null;
+    }
+  };
+
+  const ensureSectionCtx = async (sectionId: number): Promise<SectionDetail | null> => {
+    if (sectionCtx && sectionCtx.id === sectionId) return sectionCtx;
+    try {
+      const detail = previewMode ? PREVIEW_SECTIONS[sectionId] : await api.getSection(sectionId);
+      if (detail) setSectionCtx(detail);
+      return detail ?? null;
+    } catch {
+      return null;
+    }
+  };
+
+  const goCoursesList = () => {
+    setView({ kind: 'list' });
+    loadList(filter, query);
+  };
 
   const loadList = async (activeFilter = filter, activeQuery = query) => {
     setLoading(true);
@@ -137,7 +167,11 @@ export function CoursesTab({
   const openCourse = async (courseId: number) => {
     try {
       const detail = previewMode ? PREVIEW_COURSE_DETAILS[courseId] : await api.getCourse(courseId);
-      if (detail) setView({ kind: 'course', course: detail });
+      if (detail) {
+        setCourseCtx(detail);
+        setSectionCtx((prev) => (prev?.courseId === courseId ? prev : null));
+        setView({ kind: 'course', course: detail });
+      }
     } catch (err) {
       onNotify(err instanceof ApiError ? err.message : 'Не удалось открыть курс');
     }
@@ -146,7 +180,13 @@ export function CoursesTab({
   const openSection = async (sectionId: number) => {
     try {
       const detail = previewMode ? PREVIEW_SECTIONS[sectionId] : await api.getSection(sectionId);
-      if (detail) setView({ kind: 'section', section: detail });
+      if (detail) {
+        setSectionCtx(detail);
+        setView({ kind: 'section', section: detail });
+        if (!courseCtx || courseCtx.id !== detail.courseId) {
+          void ensureCourseCtx(detail.courseId);
+        }
+      }
     } catch (err) {
       onNotify(err instanceof ApiError ? err.message : 'Не удалось открыть раздел');
     }
@@ -172,6 +212,12 @@ export function CoursesTab({
           blockCompleted: false,
         });
         onProgressChanged?.();
+        if (!sectionCtx || sectionCtx.id !== detail.sectionId) {
+          void ensureSectionCtx(detail.sectionId);
+        }
+        if (!courseCtx || courseCtx.id !== detail.courseId) {
+          void ensureCourseCtx(detail.courseId);
+        }
       }
     } catch (err) {
       onNotify(err instanceof ApiError ? err.message : 'Не удалось открыть тему');
@@ -206,7 +252,8 @@ export function CoursesTab({
     kind: 'TOPIC' | 'SECTION' | 'COURSE',
     id: number,
     title: string,
-    backFn: () => void
+    backFn: () => void,
+    ctx?: { sectionId?: number; courseId?: number }
   ) => {
     try {
       let qs: QuestionItem[];
@@ -234,7 +281,125 @@ export function CoursesTab({
               ? await api.getSectionTest(id)
               : await api.getCourseTest(id);
       }
-      setView({ kind: 'test', title, questions: qs, testType: kind, testId: id, back: backFn });
+
+      const nextActions: TestAction[] = [];
+      if (kind === 'TOPIC') {
+        const sec = ctx?.sectionId ? await ensureSectionCtx(ctx.sectionId) : sectionCtx;
+        const course = ctx?.courseId
+          ? await ensureCourseCtx(ctx.courseId)
+          : sec
+            ? await ensureCourseCtx(sec.courseId)
+            : courseCtx;
+        const topics = sec?.topics ?? [];
+        const tIdx = topics.findIndex((t) => t.id === id);
+        const nextTopic = tIdx >= 0 && tIdx + 1 < topics.length ? topics[tIdx + 1] : null;
+        const sections = course?.sections ?? [];
+        const sIdx = sec ? sections.findIndex((s) => s.id === sec.id) : -1;
+        const nextSection = sIdx >= 0 && sIdx + 1 < sections.length ? sections[sIdx + 1] : null;
+
+        if (nextTopic) {
+          nextActions.push({
+            label: `Следующая тема: ${nextTopic.title}`,
+            icon: 'chevron-right',
+            primary: true,
+            onClick: () => openTopic(nextTopic.id),
+          });
+        } else {
+          if (sec && sec.topics.length > 1) {
+            nextActions.push({
+              label: `Тест по разделу: ${sec.title}`,
+              icon: 'play',
+              primary: true,
+              onClick: () =>
+                startTest('SECTION', sec.id, `Тест раздела: ${sec.title}`, () => openSection(sec.id), {
+                  courseId: sec.courseId,
+                }),
+            });
+            if (nextSection) {
+              nextActions.push({
+                label: `Следующий раздел: ${nextSection.title}`,
+                icon: 'chevron-right',
+                onClick: () => openSection(nextSection.id),
+              });
+            }
+          } else {
+            if (nextSection) {
+              nextActions.push({
+                label: `Следующий раздел: ${nextSection.title}`,
+                icon: 'chevron-right',
+                primary: true,
+                onClick: () => openSection(nextSection.id),
+              });
+            }
+            if (sec) {
+              nextActions.push({
+                label: 'Тест по разделу',
+                icon: 'play',
+                primary: !nextSection,
+                onClick: () =>
+                  startTest('SECTION', sec.id, `Тест раздела: ${sec.title}`, () => openSection(sec.id), {
+                    courseId: sec.courseId,
+                  }),
+              });
+            }
+          }
+        }
+        if (sec) {
+          nextActions.push({
+            label: 'К темам раздела',
+            icon: 'layers',
+            onClick: () => openSection(sec.id),
+          });
+        }
+      } else if (kind === 'SECTION') {
+        const sec = sectionCtx?.id === id ? sectionCtx : await ensureSectionCtx(id);
+        const targetCourseId = ctx?.courseId ?? sec?.courseId;
+        const course = targetCourseId ? await ensureCourseCtx(targetCourseId) : courseCtx;
+        const sections = course?.sections ?? [];
+        const sIdx = sections.findIndex((s) => s.id === id);
+        const nextSection = sIdx >= 0 && sIdx + 1 < sections.length ? sections[sIdx + 1] : null;
+
+        if (nextSection) {
+          nextActions.push({
+            label: `Следующий раздел: ${nextSection.title}`,
+            icon: 'chevron-right',
+            primary: true,
+            onClick: () => openSection(nextSection.id),
+          });
+        } else if (course) {
+          nextActions.push({
+            label: `Итоговый тест курса: ${course.title}`,
+            icon: 'play',
+            primary: true,
+            onClick: () =>
+              startTest('COURSE', course.id, `Итоговый тест: ${course.title}`, () => openCourse(course.id)),
+          });
+        }
+        if (course) {
+          nextActions.push({
+            label: 'К разделам курса',
+            icon: 'book',
+            onClick: () => openCourse(course.id),
+          });
+        }
+      } else if (kind === 'COURSE') {
+        nextActions.push({
+          label: 'Все курсы',
+          icon: 'book',
+          primary: true,
+          onClick: goCoursesList,
+        });
+      }
+
+      setView({
+        kind: 'test',
+        title,
+        questions: qs,
+        testType: kind,
+        testId: id,
+        nextActions,
+        back: backFn,
+      });
     } catch (err) {
       onNotify(err instanceof ApiError ? err.message : 'Ошибка загрузки теста');
     }
@@ -310,6 +475,17 @@ export function CoursesTab({
       setTopicAnsweredIds((prev) => (prev.includes(questionId) ? prev : [...prev, questionId]));
       onProgressChanged?.();
 
+      if (!previewMode && view.kind === 'topic') {
+        const currentTopicId = view.topic.id;
+        void api.getTopic(currentTopicId).then((fresh) => {
+          setView((prev) =>
+            prev.kind === 'topic' && prev.topic.id === currentTopicId
+              ? { ...prev, topic: { ...prev.topic, status: fresh.status, testStatus: fresh.testStatus } }
+              : prev
+          );
+        }).catch(() => undefined);
+      }
+
       if (res.correct && autoNextOnCorrect) {
         advanceAfterQuestion(curBlockIdx, curQuestionIdx, blockQuestionsCount, totalBlocks, true);
       }
@@ -345,6 +521,8 @@ export function CoursesTab({
         testType={view.testType}
         testId={view.testId}
         previewMode={previewMode}
+        nextActions={view.nextActions}
+        onCompleted={() => onProgressChanged?.()}
         onExit={() => {
           view.back();
           onProgressChanged?.();
@@ -366,12 +544,27 @@ export function CoursesTab({
       topic.blocks.reduce((sum, b) => sum + b.questions.length, 0) || (topic.questionCount ?? 0);
     const topicAnsweredCount = Math.min(totalTopicQuestions, answeredIdSet.size);
 
+    const sectionTopics = sectionCtx && sectionCtx.id === topic.sectionId ? sectionCtx.topics : [];
+    const topicIdx = sectionTopics.findIndex((t) => t.id === topic.id);
+    const prevTopic = topicIdx > 0 ? sectionTopics[topicIdx - 1] : null;
+    const nextTopic = topicIdx >= 0 && topicIdx + 1 < sectionTopics.length ? sectionTopics[topicIdx + 1] : null;
+
+    const courseSections = courseCtx && courseCtx.id === topic.courseId ? courseCtx.sections : [];
+    const secIdx = courseSections.findIndex((s) => s.id === topic.sectionId);
+    const nextSection = secIdx >= 0 && secIdx + 1 < courseSections.length ? courseSections[secIdx + 1] : null;
+
     const switchBlock = (nextBlockIdx: number) => {
       setView({ kind: 'topic', topic, blockIdx: nextBlockIdx, questionIdx: 0, blockCompleted: false });
       if (scrollToTopOnBlock) {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     };
+
+    const startTopicTest = () =>
+      startTest('TOPIC', topic.id, `Тест: ${topic.title}`, () => openTopic(topic.id), {
+        sectionId: topic.sectionId,
+        courseId: topic.courseId,
+      });
 
     return (
       <div className="space-y-3">
@@ -393,7 +586,7 @@ export function CoursesTab({
               <button
                 type="button"
                 className="lbt-btn primary text-xs"
-                onClick={() => startTest('TOPIC', topic.id, `Тест: ${topic.title}`, () => openTopic(topic.id))}
+                onClick={startTopicTest}
               >
                 <NeonIcon name="play" color="cyan" size={14} />
                 Тест по теме
@@ -401,11 +594,37 @@ export function CoursesTab({
             </div>
           </div>
 
-          <div className="text-xs text-[#8b94a8] mb-1">
-            {topic.courseTitle} · {topic.sectionTitle}
-          </div>
+          <nav className="flex flex-wrap items-center gap-1.5 text-xs text-[#8b94a8] mb-1.5" aria-label="Навигация">
+            <button type="button" className="hover:text-[#4fc3f7] transition-colors cursor-pointer" onClick={goCoursesList}>
+              Все курсы
+            </button>
+            <span className="text-[#5f6879]">›</span>
+            <button
+              type="button"
+              className="hover:text-[#4fc3f7] transition-colors cursor-pointer truncate max-w-[200px]"
+              onClick={() => openCourse(topic.courseId)}
+            >
+              {topic.courseTitle}
+            </button>
+            <span className="text-[#5f6879]">›</span>
+            <button
+              type="button"
+              className="hover:text-[#4fc3f7] transition-colors cursor-pointer truncate max-w-[200px]"
+              onClick={() => openSection(topic.sectionId)}
+            >
+              {topic.sectionTitle}
+            </button>
+            <span className="text-[#5f6879]">›</span>
+            <span className="text-[#e8ecf3] font-medium truncate max-w-[240px]">{topic.title}</span>
+          </nav>
           <div className="flex items-center gap-2.5">
-            <NeonDot color={statusEmojiToDotColor(topic.status)} title={statusEmojiLabel(topic.status)} />
+            <NeonDot
+              color={statusEmojiToDotColor(topic.status)}
+              title={statusEmojiLabel(topic.status)}
+              scope="topic"
+              emoji={topic.status}
+              testStatus={topic.testStatus}
+            />
             <h2 className="text-lg font-bold text-[#e8ecf3]">{topic.title}</h2>
           </div>
           {topic.description && <p className="text-xs text-[#8b94a8] mt-1.5">{topic.description}</p>}
@@ -545,7 +764,7 @@ export function CoursesTab({
                           <NeonIcon name="refresh" color="cyan" size={14} />
                           Пройти вопросы блока заново
                         </button>
-                        {!isLastBlock && (
+                        {!isLastBlock ? (
                           <button
                             type="button"
                             className="lbt-btn primary text-xs"
@@ -554,6 +773,32 @@ export function CoursesTab({
                             Перейти к Блоку {blockIdx + 2}
                             <NeonIcon name="chevron-right" color="cyan" size={14} />
                           </button>
+                        ) : (
+                          <>
+                            <button type="button" className="lbt-btn on text-xs" onClick={startTopicTest}>
+                              <NeonIcon name="check-circle" color="green" size={14} />
+                              Пройти тест темы
+                            </button>
+                            {nextTopic ? (
+                              <button
+                                type="button"
+                                className="lbt-btn primary text-xs"
+                                onClick={() => openTopic(nextTopic.id)}
+                              >
+                                Следующая тема: {nextTopic.title}
+                                <NeonIcon name="chevron-right" color="cyan" size={14} />
+                              </button>
+                            ) : nextSection ? (
+                              <button
+                                type="button"
+                                className="lbt-btn primary text-xs"
+                                onClick={() => openSection(nextSection.id)}
+                              >
+                                Следующий раздел: {nextSection.title}
+                                <NeonIcon name="chevron-right" color="cyan" size={14} />
+                              </button>
+                            ) : null}
+                          </>
                         )}
                       </div>
                     </div>
@@ -691,11 +936,69 @@ export function CoursesTab({
                 <button
                   type="button"
                   className="lbt-btn on text-xs"
-                  onClick={() => startTest('TOPIC', topic.id, `Тест: ${topic.title}`, () => openTopic(topic.id))}
+                  onClick={startTopicTest}
                 >
                   <NeonIcon name="check-circle" color="green" size={14} />
                   Пройти тест темы
                 </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {(prevTopic || nextTopic || nextSection) && (
+          <div className="lbt-card flex flex-wrap items-center justify-between gap-2 py-3">
+            {prevTopic ? (
+              <button type="button" className="lbt-btn text-xs" onClick={() => openTopic(prevTopic.id)}>
+                <NeonIcon name="chevron-left" color="cyan" size={14} />
+                <span className="truncate max-w-[220px]">Пред. тема: {prevTopic.title}</span>
+              </button>
+            ) : (
+              <button type="button" className="lbt-btn text-xs" onClick={() => openSection(topic.sectionId)}>
+                <NeonIcon name="layers" color="purple" size={14} />
+                К темам раздела
+              </button>
+            )}
+
+            {topicIdx >= 0 && (
+              <span className="text-[11px] text-[#8b94a8] tabular-nums">
+                Тема {topicIdx + 1} из {sectionTopics.length}
+              </span>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2">
+              {nextTopic ? (
+                <button type="button" className="lbt-btn primary text-xs" onClick={() => openTopic(nextTopic.id)}>
+                  <span className="truncate max-w-[220px]">След. тема: {nextTopic.title}</span>
+                  <NeonIcon name="chevron-right" color="cyan" size={14} />
+                </button>
+              ) : (
+                <>
+                  {sectionTopics.length > 1 && (
+                    <button
+                      type="button"
+                      className="lbt-btn text-xs"
+                      onClick={() =>
+                        startTest('SECTION', topic.sectionId, `Тест раздела: ${topic.sectionTitle}`, () =>
+                          openSection(topic.sectionId)
+                        )
+                      }
+                    >
+                      <NeonIcon name="play" color="cyan" size={14} />
+                      Тест по разделу
+                    </button>
+                  )}
+                  {nextSection && (
+                    <button
+                      type="button"
+                      className="lbt-btn primary text-xs"
+                      onClick={() => openSection(nextSection.id)}
+                    >
+                      <span className="truncate max-w-[220px]">След. раздел: {nextSection.title}</span>
+                      <NeonIcon name="chevron-right" color="cyan" size={14} />
+                    </button>
+                  )}
+                </>
               )}
             </div>
           </div>
@@ -710,6 +1013,10 @@ export function CoursesTab({
       section.questionCount ?? section.topics.reduce((sum, t) => sum + (t.questionCount ?? 0), 0);
     const sectionAnswered =
       section.answeredCount ?? section.topics.reduce((sum, t) => sum + (t.answeredCount ?? 0), 0);
+    const courseSections = courseCtx && courseCtx.id === section.courseId ? courseCtx.sections : [];
+    const secIdx = courseSections.findIndex((s) => s.id === section.id);
+    const prevSection = secIdx > 0 ? courseSections[secIdx - 1] : null;
+    const nextSection = secIdx >= 0 && secIdx + 1 < courseSections.length ? courseSections[secIdx + 1] : null;
 
     return (
       <div className="lbt-card space-y-4">
@@ -731,7 +1038,9 @@ export function CoursesTab({
               type="button"
               className="lbt-btn primary text-xs"
               onClick={() =>
-                startTest('SECTION', section.id, `Тест раздела: ${section.title}`, () => openSection(section.id))
+                startTest('SECTION', section.id, `Тест раздела: ${section.title}`, () => openSection(section.id), {
+                  courseId: section.courseId,
+                })
               }
             >
               <NeonIcon name="play" color="cyan" size={14} />
@@ -741,9 +1050,29 @@ export function CoursesTab({
         </div>
 
         <div>
-          <div className="text-xs text-[#8b94a8]">{section.courseTitle}</div>
+          <nav className="flex flex-wrap items-center gap-1.5 text-xs text-[#8b94a8] mb-1" aria-label="Навигация">
+            <button type="button" className="hover:text-[#4fc3f7] transition-colors cursor-pointer" onClick={goCoursesList}>
+              Все курсы
+            </button>
+            <span className="text-[#5f6879]">›</span>
+            <button
+              type="button"
+              className="hover:text-[#4fc3f7] transition-colors cursor-pointer truncate max-w-[220px]"
+              onClick={() => openCourse(section.courseId)}
+            >
+              {section.courseTitle}
+            </button>
+            <span className="text-[#5f6879]">›</span>
+            <span className="text-[#e8ecf3] font-medium truncate max-w-[240px]">{section.title}</span>
+          </nav>
           <div className="flex items-center gap-2.5 mt-0.5">
-            <NeonDot color={statusEmojiToDotColor(section.status)} title={statusEmojiLabel(section.status)} />
+            <NeonDot
+              color={statusEmojiToDotColor(section.status)}
+              title={statusEmojiLabel(section.status)}
+              scope="section"
+              emoji={section.status}
+              testStatus={section.testStatus}
+            />
             <h2 className="text-lg font-bold text-[#e8ecf3]">{section.title}</h2>
           </div>
           {section.description && <p className="text-xs text-[#8b94a8] mt-1">{section.description}</p>}
@@ -764,12 +1093,60 @@ export function CoursesTab({
                   </div>
                   <ProgressBar answered={t.answeredCount ?? 0} total={t.questionCount ?? 0} compact />
                 </div>
-                <NeonDot color={statusEmojiToDotColor(t.status)} title={statusEmojiLabel(t.status)} />
+                <NeonDot
+                  color={statusEmojiToDotColor(t.status)}
+                  title={statusEmojiLabel(t.status)}
+                  scope="topic"
+                  emoji={t.status}
+                  testStatus={t.testStatus}
+                />
                 <NeonIcon name="chevron-right" color="muted" size={16} />
               </div>
             ))
           )}
         </div>
+
+        {(prevSection || nextSection) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#2a3040]">
+            {prevSection ? (
+              <button type="button" className="lbt-btn text-xs" onClick={() => openSection(prevSection.id)}>
+                <NeonIcon name="chevron-left" color="cyan" size={14} />
+                <span className="truncate max-w-[220px]">Пред. раздел: {prevSection.title}</span>
+              </button>
+            ) : (
+              <button type="button" className="lbt-btn text-xs" onClick={() => openCourse(section.courseId)}>
+                <NeonIcon name="book" color="purple" size={14} />
+                К разделам курса
+              </button>
+            )}
+
+            {secIdx >= 0 && (
+              <span className="text-[11px] text-[#8b94a8] tabular-nums">
+                Раздел {secIdx + 1} из {courseSections.length}
+              </span>
+            )}
+
+            {nextSection ? (
+              <button type="button" className="lbt-btn primary text-xs" onClick={() => openSection(nextSection.id)}>
+                <span className="truncate max-w-[220px]">След. раздел: {nextSection.title}</span>
+                <NeonIcon name="chevron-right" color="cyan" size={14} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="lbt-btn primary text-xs"
+                onClick={() =>
+                  startTest('COURSE', section.courseId, `Итоговый тест: ${section.courseTitle}`, () =>
+                    openCourse(section.courseId)
+                  )
+                }
+              >
+                <NeonIcon name="play" color="cyan" size={14} />
+                Итоговый тест курса
+              </button>
+            )}
+          </div>
+        )}
       </div>
     );
   }
@@ -816,8 +1193,21 @@ export function CoursesTab({
         </div>
 
         <div>
+          <nav className="flex flex-wrap items-center gap-1.5 text-xs text-[#8b94a8] mb-1" aria-label="Навигация">
+            <button type="button" className="hover:text-[#4fc3f7] transition-colors cursor-pointer" onClick={goCoursesList}>
+              Все курсы
+            </button>
+            <span className="text-[#5f6879]">›</span>
+            <span className="text-[#e8ecf3] font-medium truncate max-w-[260px]">{course.title}</span>
+          </nav>
           <div className="flex items-center gap-2.5">
-            <NeonDot color={statusEmojiToDotColor(course.status)} title={statusEmojiLabel(course.status)} />
+            <NeonDot
+              color={statusEmojiToDotColor(course.status)}
+              title={statusEmojiLabel(course.status)}
+              scope="course"
+              emoji={course.status}
+              testStatus={course.testStatus}
+            />
             <h2 className="text-lg font-bold text-[#e8ecf3]">{course.title}</h2>
           </div>
           {course.description && <p className="text-xs text-[#8b94a8] mt-1">{course.description}</p>}
@@ -841,7 +1231,13 @@ export function CoursesTab({
                   </div>
                   <ProgressBar answered={s.answeredCount ?? 0} total={s.questionCount ?? 0} compact />
                 </div>
-                <NeonDot color={statusEmojiToDotColor(s.status)} title={statusEmojiLabel(s.status)} />
+                <NeonDot
+                  color={statusEmojiToDotColor(s.status)}
+                  title={statusEmojiLabel(s.status)}
+                  scope="section"
+                  emoji={s.status}
+                  testStatus={s.testStatus}
+                />
                 <NeonIcon name="chevron-right" color="muted" size={16} />
               </div>
             ))
@@ -974,7 +1370,13 @@ export function CoursesTab({
                 </div>
                 <ProgressBar answered={c.answeredCount ?? 0} total={c.questionCount ?? 0} compact />
               </div>
-              <NeonDot color={statusEmojiToDotColor(c.status)} title={statusEmojiLabel(c.status)} />
+              <NeonDot
+                color={statusEmojiToDotColor(c.status)}
+                title={statusEmojiLabel(c.status)}
+                scope="course"
+                emoji={c.status}
+                testStatus={c.testStatus}
+              />
               <NeonIcon name="chevron-right" color="muted" size={16} />
             </div>
           ))}

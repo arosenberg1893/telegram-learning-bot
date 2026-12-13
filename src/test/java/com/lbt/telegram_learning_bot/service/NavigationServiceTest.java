@@ -154,6 +154,51 @@ class NavigationServiceTest {
     }
 
     @Test
+    @DisplayName("getTopicStatusEmoji и getCourseStatusesForUser считают ошибку устранённой, если последний ответ в тесте верный")
+    void laterCorrectTestAnswerResolvesEarlierLearningMistake() {
+        Block block = new Block(); block.setId(1L);
+        Topic topic = new Topic(); topic.setId(5L);
+        block.setTopic(topic);
+        Question q1 = new Question(); q1.setId(11L); q1.setBlock(block);
+
+        Instant tWrong = Instant.now().minusSeconds(120);
+        Instant tFixedInTest = Instant.now().minusSeconds(10);
+
+        when(blockRepository.findByTopicIdOrderByOrderIndexAsc(5L)).thenReturn(List.of(block));
+        when(questionRepository.findByBlockIdOrderByOrderIndexAsc(1L)).thenReturn(List.of(q1));
+
+        UserProgress wrongLearning = new UserProgress();
+        wrongLearning.setQuestion(q1);
+        wrongLearning.setAnswerResult(false);
+        wrongLearning.setCompletedAt(tWrong);
+
+        UserProgress rightTest = new UserProgress();
+        rightTest.setQuestion(q1);
+        rightTest.setAnswerResult(true);
+        rightTest.setCompletedAt(tFixedInTest);
+
+        when(userProgressRepository.findByUserIdAndTopicIdAndMode(1L, 5L, MODE_LEARNING))
+                .thenReturn(List.of(wrongLearning));
+        when(userProgressRepository.findByUserIdAndTopicIdAndMode(1L, 5L, MODE_TEST))
+                .thenReturn(List.of(rightTest));
+
+        assertThat(service.getTopicStatusEmoji(1L, 5L)).isEqualTo(EMOJI_COMPLETED);
+
+        List<Long> courseIds = List.of(100L);
+        when(courseRepository.countQuestionsByCourseIds(courseIds)).thenReturn(Map.of(100L, 1L));
+        when(userProgressRepository.countDistinctAnsweredQuestionsByUserAndCourses(1L, courseIds))
+                .thenReturn(List.<Object[]>of(new Object[]{100L, 1L}));
+        when(userProgressRepository.findLearningAnswersByUserAndCourses(1L, courseIds))
+                .thenReturn(List.<Object[]>of(new Object[]{100L, 11L, false, tWrong}));
+        when(userProgressRepository.findTestAnswersByUserAndCourses(1L, courseIds))
+                .thenReturn(List.<Object[]>of(new Object[]{100L, 11L, true, tFixedInTest}));
+        when(userTestResultRepository.findTestResultsByUserAndTestIds(1L, TEST_TYPE_COURSE, courseIds))
+                .thenReturn(List.<Object[]>of(new Object[]{100L, 1, 0}));
+
+        assertThat(service.getCourseStatusesForUser(1L, courseIds).get(100L)).isEqualTo(EMOJI_COMPLETED);
+    }
+
+    @Test
     @DisplayName("getFoundCoursesPage подготавливает full-text запрос и возвращает PaginationResult.empty на пустом вводе")
     void searchPreparesFullTextQuery() {
         PaginationResult<Course> empty = service.getFoundCoursesPage("!!!  ", 0, 5);

@@ -2,7 +2,14 @@ import React, { useState } from 'react';
 import { api, ApiError } from '../api';
 import { PREVIEW_ANSWERS } from '../previewData';
 import type { AnswerSubmitResponse, QuestionItem } from '../types';
-import { NeonIcon } from './NeonIcon';
+import { NeonIcon, type NeonIconName } from './NeonIcon';
+
+export interface TestAction {
+  label: string;
+  icon?: NeonIconName;
+  primary?: boolean;
+  onClick: () => void;
+}
 
 interface TestRunnerProps {
   title: string;
@@ -12,6 +19,8 @@ interface TestRunnerProps {
   testType?: 'TOPIC' | 'SECTION' | 'COURSE';
   testId?: number;
   previewMode: boolean;
+  nextActions?: TestAction[];
+  onCompleted?: (correct: number, wrong: number) => void;
   onExit: () => void;
   onNotify: (msg: string) => void;
   onMistakeResolved?: (questionId: number) => void;
@@ -25,6 +34,8 @@ export function TestRunner({
   testType,
   testId,
   previewMode,
+  nextActions,
+  onCompleted,
   onExit,
   onNotify,
   onMistakeResolved,
@@ -73,6 +84,7 @@ export function TestRunner({
         onNotify(err instanceof ApiError ? err.message : 'Не удалось сохранить итог теста');
       }
     }
+    onCompleted?.(finalCorrect, finalWrong);
   };
 
   const handleAnswer = async (optionId: number) => {
@@ -146,9 +158,21 @@ export function TestRunner({
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          {nextActions &&
+            nextActions.map((act, i) => (
+              <button
+                key={i}
+                type="button"
+                className={`lbt-btn ${act.primary ? 'primary' : ''}`}
+                onClick={act.onClick}
+              >
+                {act.icon && <NeonIcon name={act.icon} color="cyan" size={14} />}
+                {act.label}
+              </button>
+            ))}
           <button
             type="button"
-            className="lbt-btn primary"
+            className={`lbt-btn ${nextActions && nextActions.some((a) => a.primary) ? '' : 'primary'}`}
             onClick={() => {
               setIdx(0);
               setSelectedOptionId(null);

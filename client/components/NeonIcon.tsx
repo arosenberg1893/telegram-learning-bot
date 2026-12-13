@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 export type NeonColor =
   | 'cyan'
@@ -288,6 +289,8 @@ export function NeonIcon({
   );
 }
 
+export type StatusDotScope = 'topic' | 'section' | 'course';
+
 export function statusEmojiToDotColor(emoji?: string): 'green' | 'amber' | 'red' | 'gray' {
   if (emoji === '🟢') return 'green';
   if (emoji === '🟡') return 'amber';
@@ -305,9 +308,120 @@ export function statusEmojiLabel(emoji?: string): string {
 export function NeonDot({
   color = 'gray',
   title,
+  scope,
+  emoji,
+  testStatus,
 }: {
   color?: 'green' | 'amber' | 'orange' | 'red' | 'gray';
   title?: string;
+  scope?: StatusDotScope;
+  emoji?: string;
+  testStatus?: string;
 }) {
-  return <span className={`neon-dot ${color}`} title={title} />;
+  const dotRef = useRef<HTMLSpanElement | null>(null);
+  const [coords, setCoords] = useState<{ left: number; top: number; above: boolean } | null>(null);
+
+  const hasTooltip = Boolean(scope || title);
+
+  const showTooltip = () => {
+    if (!hasTooltip || !dotRef.current) return;
+    const rect = dotRef.current.getBoundingClientRect();
+    const tooltipW = scope ? 280 : 210;
+    const left = Math.max(12, Math.min(rect.left + rect.width / 2 - tooltipW / 2, window.innerWidth - tooltipW - 12));
+    const above = rect.top > 190;
+    const top = above ? rect.top - 8 : rect.bottom + 8;
+    setCoords({ left, top, above });
+  };
+
+  const hideTooltip = () => setCoords(null);
+
+  const scopeTitle =
+    scope === 'topic' ? 'Статус темы' : scope === 'section' ? 'Статус раздела' : 'Статус курса';
+  const currentLabel = title || statusEmojiLabel(emoji);
+
+  return (
+    <>
+      <span
+        ref={dotRef}
+        className={`neon-dot ${color} ${hasTooltip ? 'help' : ''}`.trim()}
+        title={hasTooltip ? currentLabel : undefined}
+        tabIndex={hasTooltip ? 0 : undefined}
+        aria-label={hasTooltip ? currentLabel : undefined}
+        onMouseEnter={showTooltip}
+        onMouseLeave={hideTooltip}
+        onFocus={showTooltip}
+        onBlur={hideTooltip}
+      />
+      {coords &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="neon-dot-tooltip"
+            style={{
+              left: coords.left,
+              top: coords.top,
+              width: scope ? 280 : 'auto',
+              transform: coords.above ? 'translateY(-100%)' : 'none',
+            }}
+            role="tooltip"
+          >
+            {scope ? (
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2 font-semibold text-[#e8ecf3]">
+                  <span className={`neon-dot ${color}`} />
+                  <span>
+                    {scopeTitle}: {currentLabel}
+                  </span>
+                </div>
+                {testStatus && (
+                  <div className="text-[11px] text-[#8b94a8]">
+                    Итоговый тест: <span className="text-[#e8ecf3] font-medium">{statusEmojiLabel(testStatus)}</span>{' '}
+                    <span className="text-[#5f6879]">(100% — 🟢, 50–99% — 🟡, &lt;50% — 🔴)</span>
+                  </div>
+                )}
+                <div className="border-t border-[#2a3040] pt-1.5 space-y-1 text-[11px] text-[#8b94a8]">
+                  {scope === 'topic' ? (
+                    <>
+                      <div className="flex items-start gap-1.5">
+                        <span className="neon-dot green mt-1" />
+                        <span>На все вопросы темы в последний раз дан верный ответ (в обучении или тесте).</span>
+                      </div>
+                      <div className="flex items-start gap-1.5">
+                        <span className="neon-dot amber mt-1" />
+                        <span>Есть неотвеченные вопросы или ошибки (загляните в «Мои ошибки» или перерешайте вопрос).</span>
+                      </div>
+                      <div className="flex items-start gap-1.5">
+                        <span className="neon-dot gray mt-1" />
+                        <span>Обучение по теме ещё не начато.</span>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex items-start gap-1.5">
+                        <span className="neon-dot green mt-1" />
+                        <span>На все вопросы всех тем в последний раз дан верный ответ и итоговый тест сдан на 100%.</span>
+                      </div>
+                      <div className="flex items-start gap-1.5">
+                        <span className="neon-dot amber mt-1" />
+                        <span>Изучение начато, есть ошибки/пропуски или итоговый тест сдан не на 100%.</span>
+                      </div>
+                      <div className="flex items-start gap-1.5">
+                        <span className="neon-dot gray mt-1" />
+                        <span>Обучение не начато и итоговый тест не сдавался.</span>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 font-medium text-[#e8ecf3]">
+                <span className={`neon-dot ${color}`} />
+                <span>{currentLabel}</span>
+              </div>
+            )}
+          </div>,
+          document.body
+        )}
+    </>
+  );
 }
