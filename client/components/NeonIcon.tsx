@@ -289,7 +289,7 @@ export function NeonIcon({
   );
 }
 
-export type StatusDotScope = 'topic' | 'section' | 'course';
+export type StatusDotScope = 'topic' | 'section' | 'course' | 'test';
 
 export function statusEmojiToDotColor(emoji?: string): 'green' | 'amber' | 'red' | 'gray' {
   if (emoji === '🟢') return 'green';
@@ -303,6 +303,13 @@ export function statusEmojiLabel(emoji?: string): string {
   if (emoji === '🟡') return 'В процессе';
   if (emoji === '🔴') return 'Нужно повторить';
   return 'Не начат';
+}
+
+export function testStatusLabel(emoji?: string): string {
+  if (emoji === '🟢') return '100% (сдан)';
+  if (emoji === '🟡') return '50–99%';
+  if (emoji === '🔴') return '<50%';
+  return 'не сдавался';
 }
 
 export function NeonDot({
@@ -326,9 +333,9 @@ export function NeonDot({
   const showTooltip = () => {
     if (!hasTooltip || !dotRef.current) return;
     const rect = dotRef.current.getBoundingClientRect();
-    const tooltipW = scope ? 280 : 210;
+    const tooltipW = scope ? 304 : 210;
     const left = Math.max(12, Math.min(rect.left + rect.width / 2 - tooltipW / 2, window.innerWidth - tooltipW - 12));
-    const above = rect.top > 190;
+    const above = rect.top > 260;
     const top = above ? rect.top - 8 : rect.bottom + 8;
     setCoords({ left, top, above });
   };
@@ -336,8 +343,14 @@ export function NeonDot({
   const hideTooltip = () => setCoords(null);
 
   const scopeTitle =
-    scope === 'topic' ? 'Статус темы' : scope === 'section' ? 'Статус раздела' : 'Статус курса';
-  const currentLabel = title || statusEmojiLabel(emoji);
+    scope === 'topic'
+      ? 'Статус темы'
+      : scope === 'section'
+        ? 'Статус раздела'
+        : scope === 'course'
+          ? 'Статус курса'
+          : 'Итоговый тест';
+  const currentLabel = title || (scope === 'test' ? testStatusLabel(emoji) : statusEmojiLabel(emoji));
 
   return (
     <>
@@ -360,62 +373,130 @@ export function NeonDot({
             style={{
               left: coords.left,
               top: coords.top,
-              width: scope ? 280 : 'auto',
+              width: scope ? 304 : 'auto',
               transform: coords.above ? 'translateY(-100%)' : 'none',
             }}
             role="tooltip"
           >
-            {scope ? (
-              <div className="space-y-1.5">
+            {scope === 'test' ? (
+              <div className="space-y-2">
                 <div className="flex items-center gap-2 font-semibold text-[#e8ecf3]">
-                  <span className={`neon-dot ${color}`} />
+                  <span className={`neon-dot ${color} shrink-0`} />
                   <span>
                     {scopeTitle}: {currentLabel}
                   </span>
                 </div>
-                {testStatus && (
-                  <div className="text-[11px] text-[#8b94a8]">
-                    Итоговый тест: <span className="text-[#e8ecf3] font-medium">{statusEmojiLabel(testStatus)}</span>{' '}
-                    <span className="text-[#5f6879]">(100% — 🟢, 50–99% — 🟡, &lt;50% — 🔴)</span>
+                <div className="border-t border-[#2a3040] pt-1.5 space-y-1 text-[11px] text-[#8b94a8]">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="neon-dot green shrink-0" />
+                      <span>100% (нужно для завершения)</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="neon-dot amber shrink-0" />
+                      <span>50–99%</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="neon-dot red shrink-0" />
+                      <span>&lt;50%</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="neon-dot gray shrink-0" />
+                      <span>не сдавался</span>
+                    </span>
                   </div>
-                )}
+                </div>
+              </div>
+            ) : scope ? (
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 font-semibold text-[#e8ecf3]">
+                  <span className={`neon-dot ${color} shrink-0`} />
+                  <span>
+                    {scopeTitle}: {currentLabel}
+                  </span>
+                </div>
+
                 <div className="border-t border-[#2a3040] pt-1.5 space-y-1 text-[11px] text-[#8b94a8]">
                   {scope === 'topic' ? (
                     <>
                       <div className="flex items-start gap-1.5">
-                        <span className="neon-dot green mt-1" />
-                        <span>На все вопросы темы в последний раз дан верный ответ (в обучении или тесте).</span>
+                        <span className="neon-dot green mt-1 shrink-0" />
+                        <span>На все вопросы темы в последний раз дан верный ответ и тест темы сдан на 100%.</span>
                       </div>
                       <div className="flex items-start gap-1.5">
-                        <span className="neon-dot amber mt-1" />
-                        <span>Есть неотвеченные вопросы или ошибки (загляните в «Мои ошибки» или перерешайте вопрос).</span>
+                        <span className="neon-dot amber mt-1 shrink-0" />
+                        <span>Изучение начато, есть ошибки/пропуски или тест темы сдан не на 100%.</span>
                       </div>
                       <div className="flex items-start gap-1.5">
-                        <span className="neon-dot gray mt-1" />
-                        <span>Обучение по теме ещё не начато.</span>
+                        <span className="neon-dot gray mt-1 shrink-0" />
+                        <span>Обучение не начато и тест темы не сдавался.</span>
+                      </div>
+                    </>
+                  ) : scope === 'section' ? (
+                    <>
+                      <div className="flex items-start gap-1.5">
+                        <span className="neon-dot green mt-1 shrink-0" />
+                        <span>Все темы раздела завершены (вопросы и тесты тем = 100%) и тест раздела сдан на 100%.</span>
+                      </div>
+                      <div className="flex items-start gap-1.5">
+                        <span className="neon-dot amber mt-1 shrink-0" />
+                        <span>Есть незавершённые темы или тест раздела сдан не на 100%.</span>
+                      </div>
+                      <div className="flex items-start gap-1.5">
+                        <span className="neon-dot gray mt-1 shrink-0" />
+                        <span>Обучение не начато и тесты не сдавались.</span>
                       </div>
                     </>
                   ) : (
                     <>
                       <div className="flex items-start gap-1.5">
-                        <span className="neon-dot green mt-1" />
-                        <span>На все вопросы всех тем в последний раз дан верный ответ и итоговый тест сдан на 100%.</span>
+                        <span className="neon-dot green mt-1 shrink-0" />
+                        <span>Все разделы и темы завершены (100%) и итоговый тест курса сдан на 100%.</span>
                       </div>
                       <div className="flex items-start gap-1.5">
-                        <span className="neon-dot amber mt-1" />
-                        <span>Изучение начато, есть ошибки/пропуски или итоговый тест сдан не на 100%.</span>
+                        <span className="neon-dot amber mt-1 shrink-0" />
+                        <span>Есть незавершённые темы/разделы или итоговый тест курса сдан не на 100%.</span>
                       </div>
                       <div className="flex items-start gap-1.5">
-                        <span className="neon-dot gray mt-1" />
-                        <span>Обучение не начато и итоговый тест не сдавался.</span>
+                        <span className="neon-dot gray mt-1 shrink-0" />
+                        <span>Обучение не начато и тесты не сдавались.</span>
                       </div>
                     </>
                   )}
                 </div>
+
+                <div className="border-t border-[#2a3040] pt-1.5 space-y-1 text-[11px] text-[#8b94a8]">
+                  {testStatus ? (
+                    <div className="flex items-center gap-1.5 font-medium text-[#e8ecf3]">
+                      <span className={`neon-dot ${statusEmojiToDotColor(testStatus)} shrink-0`} />
+                      <span>Итоговый тест: {testStatusLabel(testStatus)}</span>
+                    </div>
+                  ) : (
+                    <div className="font-medium text-[#e8ecf3]">Критерии итогового теста:</div>
+                  )}
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="neon-dot green shrink-0" />
+                      <span>100%</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="neon-dot amber shrink-0" />
+                      <span>50–99%</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="neon-dot red shrink-0" />
+                      <span>&lt;50% (только для теста)</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="neon-dot gray shrink-0" />
+                      <span>не сдавался</span>
+                    </span>
+                  </div>
+                </div>
               </div>
             ) : (
               <div className="flex items-center gap-2 font-medium text-[#e8ecf3]">
-                <span className={`neon-dot ${color}`} />
+                <span className={`neon-dot ${color} shrink-0`} />
                 <span>{currentLabel}</span>
               </div>
             )}

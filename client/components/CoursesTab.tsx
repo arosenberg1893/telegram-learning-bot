@@ -16,7 +16,7 @@ import type {
   SectionDetail,
   TopicStudy,
 } from '../types';
-import { NeonDot, NeonIcon, statusEmojiLabel, statusEmojiToDotColor } from './NeonIcon';
+import { NeonDot, NeonIcon, statusEmojiLabel, statusEmojiToDotColor, testStatusLabel } from './NeonIcon';
 import { TestRunner, type TestAction } from './TestRunner';
 
 interface CoursesTabProps {
@@ -628,6 +628,18 @@ export function CoursesTab({
             <h2 className="text-lg font-bold text-[#e8ecf3]">{topic.title}</h2>
           </div>
           {topic.description && <p className="text-xs text-[#8b94a8] mt-1.5">{topic.description}</p>}
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[#8b94a8] mt-1.5">
+            <span className="inline-flex items-center gap-1.5">
+              <NeonDot
+                color={statusEmojiToDotColor(topic.testStatus)}
+                scope="test"
+                emoji={topic.testStatus}
+              />
+              <span>
+                Тест темы: <span className="text-[#e8ecf3] font-medium">{testStatusLabel(topic.testStatus)}</span>
+              </span>
+            </span>
+          </div>
 
           <ProgressBar label="Прогресс темы" answered={topicAnsweredCount} total={totalTopicQuestions} />
 
@@ -1076,6 +1088,18 @@ export function CoursesTab({
             <h2 className="text-lg font-bold text-[#e8ecf3]">{section.title}</h2>
           </div>
           {section.description && <p className="text-xs text-[#8b94a8] mt-1">{section.description}</p>}
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[#8b94a8] mt-1.5">
+            <span className="inline-flex items-center gap-1.5">
+              <NeonDot
+                color={statusEmojiToDotColor(section.testStatus)}
+                scope="test"
+                emoji={section.testStatus}
+              />
+              <span>
+                Тест раздела: <span className="text-[#e8ecf3] font-medium">{testStatusLabel(section.testStatus)}</span>
+              </span>
+            </span>
+          </div>
           <ProgressBar label="Прогресс раздела" answered={sectionAnswered} total={sectionTotal} />
         </div>
 
@@ -1088,8 +1112,13 @@ export function CoursesTab({
                 <NeonIcon name="file-text" color="cyan" size={18} />
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-semibold text-[#e8ecf3] truncate">{t.title}</div>
-                  <div className="text-xs text-[#8b94a8] tabular-nums">
-                    {t.blockCount} блоков · {t.questionCount} вопросов · Тест: {statusEmojiLabel(t.testStatus)}
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#8b94a8] tabular-nums">
+                    <span>{t.blockCount} блоков · {t.questionCount} вопросов</span>
+                    <span>·</span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <NeonDot color={statusEmojiToDotColor(t.testStatus)} scope="test" emoji={t.testStatus} />
+                      <span>Тест: {testStatusLabel(t.testStatus)}</span>
+                    </span>
                   </div>
                   <ProgressBar answered={t.answeredCount ?? 0} total={t.questionCount ?? 0} compact />
                 </div>
@@ -1211,9 +1240,21 @@ export function CoursesTab({
             <h2 className="text-lg font-bold text-[#e8ecf3]">{course.title}</h2>
           </div>
           {course.description && <p className="text-xs text-[#8b94a8] mt-1">{course.description}</p>}
-          {course.lastAccessed && (
-            <div className="text-xs text-[#5f6879] mt-1">Последний визит: {course.lastAccessed}</div>
-          )}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#8b94a8] mt-1.5">
+            <span className="inline-flex items-center gap-1.5">
+              <NeonDot
+                color={statusEmojiToDotColor(course.testStatus)}
+                scope="test"
+                emoji={course.testStatus}
+              />
+              <span>
+                Итоговый тест курса: <span className="text-[#e8ecf3] font-medium">{testStatusLabel(course.testStatus)}</span>
+              </span>
+            </span>
+            {course.lastAccessed && (
+              <span className="text-[#5f6879]">Последний визит: {course.lastAccessed}</span>
+            )}
+          </div>
           <ProgressBar label="Прогресс курса" answered={courseAnswered} total={courseTotal} />
         </div>
 
@@ -1226,8 +1267,13 @@ export function CoursesTab({
                 <NeonIcon name="layers" color="purple" size={18} />
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-semibold text-[#e8ecf3] truncate">{s.title}</div>
-                  <div className="text-xs text-[#8b94a8] tabular-nums">
-                    {s.topicCount} тем · {s.questionCount ?? 0} вопр. · Тест: {statusEmojiLabel(s.testStatus)}
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#8b94a8] tabular-nums">
+                    <span>{s.topicCount} тем · {s.questionCount ?? 0} вопр.</span>
+                    <span>·</span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <NeonDot color={statusEmojiToDotColor(s.testStatus)} scope="test" emoji={s.testStatus} />
+                      <span>Тест: {testStatusLabel(s.testStatus)}</span>
+                    </span>
                   </div>
                   <ProgressBar answered={s.answeredCount ?? 0} total={s.questionCount ?? 0} compact />
                 </div>
@@ -1364,9 +1410,14 @@ export function CoursesTab({
               <NeonIcon name="book" color="cyan" size={18} />
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-semibold text-[#e8ecf3] truncate">{c.title}</div>
-                <div className="text-xs text-[#8b94a8] tabular-nums truncate">
-                  {c.sectionCount} разд. · {c.questionCount} вопр.
-                  {c.lastAccessed ? ` · ${c.lastAccessed}` : ''}
+                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#8b94a8] tabular-nums">
+                  <span>{c.sectionCount} разд. · {c.questionCount} вопр.</span>
+                  <span>·</span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <NeonDot color={statusEmojiToDotColor(c.testStatus)} scope="test" emoji={c.testStatus} />
+                    <span>Тест: {testStatusLabel(c.testStatus)}</span>
+                  </span>
+                  {c.lastAccessed ? <span>· {c.lastAccessed}</span> : null}
                 </div>
                 <ProgressBar answered={c.answeredCount ?? 0} total={c.questionCount ?? 0} compact />
               </div>

@@ -141,16 +141,24 @@ class NavigationServiceTest {
                 .thenReturn(List.of(p1));
         assertThat(service.getTopicStatusEmoji(1L, 5L)).isEqualTo(EMOJI_IN_PROGRESS);
 
+        // Все вопросы верны, но тест темы ещё не сдан на 100% -> 🟡
         UserProgress p2 = new UserProgress();
         p2.setQuestion(q2); p2.setAnswerResult(true); p2.setCompletedAt(Instant.now());
         when(userProgressRepository.findByUserIdAndTopicIdAndMode(1L, 5L, MODE_LEARNING))
                 .thenReturn(List.of(p1, p2));
+        assertThat(service.getTopicStatusEmoji(1L, 5L)).isEqualTo(EMOJI_IN_PROGRESS);
+
+        // Тест темы сдан на 100% -> тема 🟢
+        UserTestResult passed = new UserTestResult(1L, 1L, TEST_TYPE_TOPIC, 5L, 2, 0, Instant.now());
+        when(userTestResultRepository.findByUserIdAndTestTypeAndTestId(1L, TEST_TYPE_TOPIC, 5L))
+                .thenReturn(Optional.of(passed));
         assertThat(service.getTopicStatusEmoji(1L, 5L)).isEqualTo(EMOJI_COMPLETED);
 
         UserTestResult failed = new UserTestResult(1L, 1L, TEST_TYPE_TOPIC, 5L, 1, 4, Instant.now());
         when(userTestResultRepository.findByUserIdAndTestTypeAndTestId(1L, TEST_TYPE_TOPIC, 5L))
                 .thenReturn(Optional.of(failed));
         assertThat(service.getTopicTestStatus(1L, 5L)).isEqualTo(EMOJI_FAILED);
+        assertThat(service.getTopicStatusEmoji(1L, 5L)).isEqualTo(EMOJI_IN_PROGRESS);
     }
 
     @Test
@@ -181,6 +189,8 @@ class NavigationServiceTest {
                 .thenReturn(List.of(wrongLearning));
         when(userProgressRepository.findByUserIdAndTopicIdAndMode(1L, 5L, MODE_TEST))
                 .thenReturn(List.of(rightTest));
+        when(userTestResultRepository.findByUserIdAndTestTypeAndTestId(1L, TEST_TYPE_TOPIC, 5L))
+                .thenReturn(Optional.of(new UserTestResult(1L, 1L, TEST_TYPE_TOPIC, 5L, 1, 0, Instant.now())));
 
         assertThat(service.getTopicStatusEmoji(1L, 5L)).isEqualTo(EMOJI_COMPLETED);
 
@@ -196,6 +206,72 @@ class NavigationServiceTest {
                 .thenReturn(List.<Object[]>of(new Object[]{100L, 1, 0}));
 
         assertThat(service.getCourseStatusesForUser(1L, courseIds).get(100L)).isEqualTo(EMOJI_COMPLETED);
+    }
+
+    @Test
+    @DisplayName("Единая иерархия Тема -> Раздел -> Курс требует 100% по всем вложенным итоговым тестам")
+    void unifiedHierarchyRequiresSubTestsForSectionAndCourse() {
+        Long userId = 1L;
+        Course course = new Course(); course.setId(100L);
+        Section section = new Section(); section.setId(10L); section.setCourse(course);
+        Topic topic = new Topic(); topic.setId(5L); topic.setSection(section);
+        Block block = new Block(); block.setId(1L); block.setTopic(topic);
+        Question q1 = new Question(); q1.setId(11L); q1.setBlock(block);
+
+        UserProgress p1 = new UserProgress();
+        p1.setQuestion(q1); p1.setAnswerResult(true); p1.setCompletedAt(Instant.now());
+
+        // Раздел: все вопросы верны + тест раздела 100%, но тест темы < 100% -> 🟡
+        when(topicRepository.findBySectionIdOrderByOrderIndexAsc(10L)).thenReturn(List.of(topic));
+        when(questionRepository.countByTopicIds(List.of(5L))).thenReturn(List.<Object[]>of(new Object[]{5L, 1L}));
+        when(userProgressRepository.findByUserIdAndTopicIdsAndMode(userId, List.of(5L), MODE_LEARNING))
+                .thenReturn(List.of(p1));
+        when(userProgressRepository.findByUserIdAndTopicIdsAndMode(userId, List.of(5L), MODE_TEST))
+                .thenReturn(List.of());
+        when(userTestResultRepository.findTestResultsByUserAndTestIds(userId, TEST_TYPE_TOPIC, List.of(5L)))
+                .thenReturn(List.<Object[]>of(new Object[]{5L, 1, 1}));
+        when(userTestResultRepository.findByUserIdAndTestTypeAndTestId(userId, TEST_TYPE_SECTION, 10L))
+                .thenReturn(Optional.of(new UserTestResult(userId, 100L, TEST_TYPE_SECTION, 10L, 2, 0, Instant.now())));
+
+        assertThat(service.getSectionStatusEmoji(userId, 10L)).isEqualTo(EMOJI_IN_PROGRESS);
+
+        // Тест темы 100%, но тест раздела не сдан -> 🟡
+        when(userTestResultRepository.findTestResultsByUserAndTestIds(userId, TEST_TYPE_TOPIC, List.of(5L)))
+                .thenReturn(List.<Object[]>of(new Object[]{5L, 1, 0}));
+        when(userTestResultRepository.findByUserIdAndTestTypeAndTestId(userId, TEST_TYPE_SECTION, 10L))
+                .thenReturn(Optional.empty());
+
+        assertThat(service.getSectionStatusEmoji(userId, 10L)).isEqualTo(EMOJI_IN_PROGRESS);
+
+        // И тест темы, и тест раздела 100% -> 🟢
+        when(userTestResultRepository.findByUserIdAndTestTypeAndTestId(userId, TEST_TYPE_SECTION, 10L))
+                .thenReturn(Optional.of(new UserTestResult(userId, 100L, TEST_TYPE_SECTION, 10L, 2, 0, Instant.now())));
+
+        assertThat(service.getSectionStatusEmoji(userId, 10L)).isEqualTo(EMOJI_COMPLETED);
+
+        // Курс (batch): итоговый тест курса = 100%, вопросы = 100%, но тест раздела < 100% -> 🟡
+        List<Long> courseIds = List.of(100L);
+        when(courseRepository.countQuestionsByCourseIds(courseIds)).thenReturn(Map.of(100L, 1L));
+        when(userProgressRepository.countDistinctAnsweredQuestionsByUserAndCourses(userId, courseIds))
+                .thenReturn(List.<Object[]>of(new Object[]{100L, 1L}));
+        when(userProgressRepository.findLearningAnswersByUserAndCourses(userId, courseIds))
+                .thenReturn(List.<Object[]>of(new Object[]{100L, 11L, true, Instant.now()}));
+        when(userProgressRepository.findTestAnswersByUserAndCourses(userId, courseIds))
+                .thenReturn(List.of());
+        when(userTestResultRepository.findTestResultsByUserAndTestIds(userId, TEST_TYPE_COURSE, courseIds))
+                .thenReturn(List.<Object[]>of(new Object[]{100L, 1, 0}));
+        when(sectionRepository.findByCourseIds(courseIds)).thenReturn(List.of(section));
+        when(topicRepository.findBySectionIds(List.of(10L))).thenReturn(List.of(topic));
+        when(userTestResultRepository.findTestResultsByUserAndTestIds(userId, TEST_TYPE_SECTION, List.of(10L)))
+                .thenReturn(List.<Object[]>of(new Object[]{10L, 1, 1}));
+
+        assertThat(service.getCourseStatusesForUser(userId, courseIds).get(100L)).isEqualTo(EMOJI_IN_PROGRESS);
+
+        // Когда и тест раздела = 100% -> курс 🟢
+        when(userTestResultRepository.findTestResultsByUserAndTestIds(userId, TEST_TYPE_SECTION, List.of(10L)))
+                .thenReturn(List.<Object[]>of(new Object[]{10L, 2, 0}));
+
+        assertThat(service.getCourseStatusesForUser(userId, courseIds).get(100L)).isEqualTo(EMOJI_COMPLETED);
     }
 
     @Test

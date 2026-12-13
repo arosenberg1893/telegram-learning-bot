@@ -16,6 +16,9 @@ public interface SectionRepository extends JpaRepository<Section, Long> {
     List<Section> findByCourseIdOrderByOrderIndexAsc(Long courseId);
     Page<Section> findByCourseId(Long courseId, Pageable pageable);
 
+    @Query("SELECT s FROM Section s WHERE s.course.id IN :courseIds ORDER BY s.course.id, s.orderIndex")
+    List<Section> findByCourseIds(@Param("courseIds") List<Long> courseIds);
+
     /**
      * Загружает раздел со всеми темами для генерации PDF (только первый уровень).
      * Блоки загружаются отдельными запросами, чтобы избежать MultipleBagFetchException.

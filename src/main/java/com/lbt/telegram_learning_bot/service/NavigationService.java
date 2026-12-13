@@ -197,8 +197,9 @@ public class NavigationService {
             }
         }
 
-        if (answered == 0) return EMOJI_NOT_STARTED;
-        if (correct == questions.size()) return EMOJI_COMPLETED;
+        String topicTestStatus = getTopicTestStatus(userId, topicId);
+        if (answered == 0 && EMOJI_NOT_STARTED.equals(topicTestStatus)) return EMOJI_NOT_STARTED;
+        if (correct == questions.size() && EMOJI_COMPLETED.equals(topicTestStatus)) return EMOJI_COMPLETED;
         return EMOJI_IN_PROGRESS;
     }
 
@@ -208,7 +209,7 @@ public class NavigationService {
 
     /**
      * Возвращает статус раздела через batch-загрузку данных по всем темам сразу.
-     * Вместо O(topics × 3 запросов) делает 3 запроса на весь раздел.
+     * Раздел 🟢 только если все темы 🟢 (вопросы + тесты тем = 100%) и тест раздела = 100%.
      */
     public String getSectionStatusEmoji(Long userId, Long sectionId) {
         List<Topic> topics = topicRepository.findBySectionIdOrderByOrderIndexAsc(sectionId);
@@ -238,6 +239,8 @@ public class NavigationService {
                     .merge(qid, p, NavigationService::pickNewerProgress);
         }
 
+        Map<Long, String> topicTestStatuses = getTestStatusesByIds(userId, TEST_TYPE_TOPIC, topicIds);
+
         boolean anyLearning = false;
         boolean allTopicsGreen = true;
 
@@ -246,10 +249,11 @@ public class NavigationService {
             if (total == 0) continue;
 
             Map<Long, UserProgress> progressMap = latestByTopicAndQuestion.getOrDefault(topicId, Map.of());
-            long correct = progressMap.values().stream().filter(UserProgress::getAnswerResult).count();
+            long correct = progressMap.values().stream().filter(p -> Boolean.TRUE.equals(p.getAnswerResult())).count();
+            String topicTestStatus = topicTestStatuses.getOrDefault(topicId, EMOJI_NOT_STARTED);
 
-            if (!progressMap.isEmpty()) anyLearning = true;
-            if (correct < total) allTopicsGreen = false;
+            if (!progressMap.isEmpty() || !EMOJI_NOT_STARTED.equals(topicTestStatus)) anyLearning = true;
+            if (correct < total || !EMOJI_COMPLETED.equals(topicTestStatus)) allTopicsGreen = false;
         }
 
         String testStatus = getSectionTestStatus(userId, sectionId);
@@ -259,8 +263,8 @@ public class NavigationService {
     }
 
     /**
-     * Возвращает статус курса через batch-загрузку данных по всем темам курса сразу.
-     * Вместо O(sections × topics × 3 запросов) делает ~5 запросов на весь курс.
+     * Возвращает статус курса через batch-загрузку данных по всем разделам и темам курса сразу.
+     * Курс 🟢 только если все темы 🟢, все непустые разделы прошли тест на 100%, и итоговый тест курса = 100%.
      */
     public String getCourseStatusEmoji(Long userId, Long courseId) {
         List<Section> sections = sectionRepository.findByCourseIdOrderByOrderIndexAsc(courseId);
@@ -269,8 +273,8 @@ public class NavigationService {
         List<Long> sectionIds = sections.stream().map(Section::getId).toList();
 
         // Один запрос за все темы курса вместо N запросов по разделу
-        List<Long> allTopicIds = topicRepository.findBySectionIds(sectionIds)
-                .stream().map(Topic::getId).toList();
+        List<Topic> allTopics = topicRepository.findBySectionIds(sectionIds);
+        List<Long> allTopicIds = allTopics.stream().map(Topic::getId).toList();
         if (allTopicIds.isEmpty()) return EMOJI_NOT_STARTED;
 
         Map<Long, Long> questionCountByTopic = questionRepository.countByTopicIds(allTopicIds)
@@ -289,24 +293,59 @@ public class NavigationService {
                     .merge(qid, p, NavigationService::pickNewerProgress);
         }
 
+        Map<Long, String> topicTestStatuses = getTestStatusesByIds(userId, TEST_TYPE_TOPIC, allTopicIds);
+        Set<Long> nonEmptySectionIds = new HashSet<>();
+
         boolean anyLearning = false;
         boolean allTopicsGreen = true;
 
-        for (Long topicId : allTopicIds) {
+        for (Topic topic : allTopics) {
+            Long topicId = topic.getId();
             long total = questionCountByTopic.getOrDefault(topicId, 0L);
             if (total == 0) continue;
 
-            Map<Long, UserProgress> progressMap = latestByTopicAndQuestion.getOrDefault(topicId, Map.of());
-            long correct = progressMap.values().stream().filter(UserProgress::getAnswerResult).count();
+            if (topic.getSection() != null) {
+                nonEmptySectionIds.add(topic.getSection().getId());
+            }
 
-            if (!progressMap.isEmpty()) anyLearning = true;
-            if (correct < total) allTopicsGreen = false;
+            Map<Long, UserProgress> progressMap = latestByTopicAndQuestion.getOrDefault(topicId, Map.of());
+            long correct = progressMap.values().stream().filter(p -> Boolean.TRUE.equals(p.getAnswerResult())).count();
+            String topicTestStatus = topicTestStatuses.getOrDefault(topicId, EMOJI_NOT_STARTED);
+
+            if (!progressMap.isEmpty() || !EMOJI_NOT_STARTED.equals(topicTestStatus)) anyLearning = true;
+            if (correct < total || !EMOJI_COMPLETED.equals(topicTestStatus)) allTopicsGreen = false;
+        }
+
+        Map<Long, String> sectionTestStatuses = getTestStatusesByIds(
+                userId, TEST_TYPE_SECTION, new ArrayList<>(nonEmptySectionIds));
+        boolean allSectionsGreen = true;
+        for (Long secId : nonEmptySectionIds) {
+            String secTestStatus = sectionTestStatuses.getOrDefault(secId, EMOJI_NOT_STARTED);
+            if (!EMOJI_NOT_STARTED.equals(secTestStatus)) anyLearning = true;
+            if (!EMOJI_COMPLETED.equals(secTestStatus)) allSectionsGreen = false;
         }
 
         String courseTestStatus = getCourseTestStatus(userId, courseId);
         if (!anyLearning && EMOJI_NOT_STARTED.equals(courseTestStatus)) return EMOJI_NOT_STARTED;
-        if (allTopicsGreen && EMOJI_COMPLETED.equals(courseTestStatus)) return EMOJI_COMPLETED;
+        if (allTopicsGreen && allSectionsGreen && EMOJI_COMPLETED.equals(courseTestStatus)) return EMOJI_COMPLETED;
         return EMOJI_IN_PROGRESS;
+    }
+
+    private Map<Long, String> getTestStatusesByIds(Long userId, String testType, List<Long> testIds) {
+        if (testIds == null || testIds.isEmpty()) return Collections.emptyMap();
+        Map<Long, String> map = new HashMap<>();
+        for (Object[] row : userTestResultRepository.findTestResultsByUserAndTestIds(userId, testType, testIds)) {
+            Long id = (Long) row[0];
+            int correct = ((Number) row[1]).intValue();
+            int wrong = ((Number) row[2]).intValue();
+            int total = correct + wrong;
+            if (total == 0) continue;
+            double percent = (double) correct / total;
+            if (percent >= 1.0) map.put(id, EMOJI_COMPLETED);
+            else if (percent >= 0.5) map.put(id, EMOJI_IN_PROGRESS);
+            else map.put(id, EMOJI_FAILED);
+        }
+        return map;
     }
 
     private String computeTestStatusEmoji(Optional<UserTestResult> resultOpt) {
@@ -739,6 +778,55 @@ public class NavigationService {
 
         Map<Long, String> testStatusMap = getCourseTestStatusesForUser(userId, courseIds);
 
+        // Проверяем также тесты непустых тем и разделов (единое правило Тема -> Раздел -> Курс)
+        List<Section> allSections = sectionRepository.findByCourseIds(courseIds);
+        Map<Long, Boolean> subTestsPassedByCourse = new HashMap<>();
+        Map<Long, Boolean> subTestsActivityByCourse = new HashMap<>();
+        if (allSections != null && !allSections.isEmpty()) {
+            List<Long> sectionIds = allSections.stream().map(Section::getId).toList();
+            List<Topic> allTopics = topicRepository.findBySectionIds(sectionIds);
+            List<Long> allTopicIds = allTopics != null ? allTopics.stream().map(Topic::getId).toList() : List.of();
+            Map<Long, Long> topicQCounts = allTopicIds.isEmpty()
+                    ? Map.of()
+                    : questionRepository.countByTopicIds(allTopicIds)
+                            .stream().collect(Collectors.toMap(arr -> (Long) arr[0], arr -> (Long) arr[1]));
+            Map<Long, String> topicTestStatuses = getTestStatusesByIds(userId, TEST_TYPE_TOPIC, allTopicIds);
+
+            Set<Long> nonEmptySectionIds = new HashSet<>();
+            Map<Long, Long> sectionToCourse = new HashMap<>();
+            for (Section s : allSections) {
+                if (s.getCourse() != null) sectionToCourse.put(s.getId(), s.getCourse().getId());
+            }
+
+            if (allTopics != null) {
+                for (Topic t : allTopics) {
+                    if (topicQCounts.getOrDefault(t.getId(), 0L) == 0) continue;
+                    if (t.getSection() == null) continue;
+                    Long sId = t.getSection().getId();
+                    nonEmptySectionIds.add(sId);
+                    Long cId = t.getSection().getCourse() != null
+                            ? t.getSection().getCourse().getId()
+                            : sectionToCourse.get(sId);
+                    if (cId == null) continue;
+                    String tTest = topicTestStatuses.getOrDefault(t.getId(), EMOJI_NOT_STARTED);
+                    if (!EMOJI_NOT_STARTED.equals(tTest)) subTestsActivityByCourse.put(cId, true);
+                    if (!EMOJI_COMPLETED.equals(tTest)) subTestsPassedByCourse.put(cId, false);
+                    else subTestsPassedByCourse.putIfAbsent(cId, true);
+                }
+            }
+
+            Map<Long, String> sectionTestStatuses = getTestStatusesByIds(
+                    userId, TEST_TYPE_SECTION, new ArrayList<>(nonEmptySectionIds));
+            for (Long sId : nonEmptySectionIds) {
+                Long cId = sectionToCourse.get(sId);
+                if (cId == null) continue;
+                String sTest = sectionTestStatuses.getOrDefault(sId, EMOJI_NOT_STARTED);
+                if (!EMOJI_NOT_STARTED.equals(sTest)) subTestsActivityByCourse.put(cId, true);
+                if (!EMOJI_COMPLETED.equals(sTest)) subTestsPassedByCourse.put(cId, false);
+                else subTestsPassedByCourse.putIfAbsent(cId, true);
+            }
+        }
+
         Map<Long, String> result = new HashMap<>();
         for (Long courseId : courseIds) {
             long total = totalMap.getOrDefault(courseId, 0L);
@@ -749,10 +837,12 @@ public class NavigationService {
             long answered = answeredMap.getOrDefault(courseId, 0L);
             long correct = correctMap.getOrDefault(courseId, 0L);
             String testStatus = testStatusMap.getOrDefault(courseId, EMOJI_NOT_STARTED);
+            boolean subActivity = Boolean.TRUE.equals(subTestsActivityByCourse.get(courseId));
+            boolean allSubTestsPassed = !Boolean.FALSE.equals(subTestsPassedByCourse.get(courseId));
 
-            if (answered == 0 && EMOJI_NOT_STARTED.equals(testStatus)) {
+            if (answered == 0 && !subActivity && EMOJI_NOT_STARTED.equals(testStatus)) {
                 result.put(courseId, EMOJI_NOT_STARTED);
-            } else if (answered >= total && correct >= total && EMOJI_COMPLETED.equals(testStatus)) {
+            } else if (answered >= total && correct >= total && allSubTestsPassed && EMOJI_COMPLETED.equals(testStatus)) {
                 result.put(courseId, EMOJI_COMPLETED);
             } else {
                 result.put(courseId, EMOJI_IN_PROGRESS);
@@ -762,21 +852,7 @@ public class NavigationService {
     }
 
     public Map<Long, String> getCourseTestStatusesForUser(Long userId, List<Long> courseIds) {
-        if (courseIds.isEmpty()) return Collections.emptyMap();
-
-        Map<Long, String> map = new HashMap<>();
-        for (Object[] row : userTestResultRepository.findTestResultsByUserAndTestIds(userId, TEST_TYPE_COURSE, courseIds)) {
-            Long courseId = (Long) row[0];
-            int correct = ((Number) row[1]).intValue();
-            int wrong = ((Number) row[2]).intValue();
-            int total = correct + wrong;
-            if (total == 0) continue;
-            double percent = (double) correct / total;
-            if (percent >= 1.0) map.put(courseId, EMOJI_COMPLETED);
-            else if (percent >= 0.5) map.put(courseId, EMOJI_IN_PROGRESS);
-            else map.put(courseId, EMOJI_FAILED);
-        }
-        return map;
+        return getTestStatusesByIds(userId, TEST_TYPE_COURSE, courseIds);
     }
 
     // ================== Дополнительные методы совместимости ==================
