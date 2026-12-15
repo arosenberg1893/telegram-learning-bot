@@ -41,4 +41,24 @@ public class UserTestResult {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private Instant updatedAt;
+
+    public UserTestResult(
+            Long id,
+            Long userId,
+            String testType,
+            Long testId,
+            int correctCount,
+            int wrongCount,
+            Instant updatedAt
+    ) {
+        this.id = id;
+        this.userId = userId;
+        this.testType = testType;
+        this.testId = testId;
+        this.correctCount = correctCount;
+        this.wrongCount = wrongCount;
+        int total = correctCount + wrongCount;
+        this.passed = total > 0 ? ((double) correctCount / total >= 0.5) : null;
+        this.updatedAt = updatedAt;
+    }
 }
