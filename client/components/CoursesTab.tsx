@@ -19,6 +19,7 @@ import type {
 import { RichContent, ZoomableImage } from './ContentFormatting';
 import { NeonDot, NeonIcon, statusEmojiLabel, statusEmojiToDotColor, testStatusLabel } from './NeonIcon';
 import { TestRunner, type TestAction } from './TestRunner';
+import { filterCoursesByCriteria, type CourseStatusFilter } from '../utils/uiHelpers';
 
 interface CoursesTabProps {
   previewMode: boolean;
@@ -100,6 +101,7 @@ export function CoursesTab({
   onProgressChanged,
 }: CoursesTabProps) {
   const [filter, setFilter] = useState<'all' | 'my'>('all');
+  const [statusFilter, setStatusFilter] = useState<CourseStatusFilter>('all');
   const [query, setQuery] = useState('');
   const [courses, setCourses] = useState<CourseSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -111,6 +113,7 @@ export function CoursesTab({
   const [submittingQuestionId, setSubmittingQuestionId] = useState<number | null>(null);
   const [inspectCompletedQuestions, setInspectCompletedQuestions] = useState(false);
   const lastAppliedHashRef = useRef<string>('');
+  const searchMountedRef = useRef(false);
 
   const syncHash = useCallback((nextHash: string) => {
     if (typeof window === 'undefined') return;
@@ -175,6 +178,18 @@ export function CoursesTab({
       loadList(filter, query);
     }
   }, [filter, previewMode]);
+
+  useEffect(() => {
+    if (!searchMountedRef.current) {
+      searchMountedRef.current = true;
+      return;
+    }
+    if (view.kind !== 'list') return;
+    const timer = setTimeout(() => {
+      void loadList(filter, query);
+    }, previewMode ? 80 : 250);
+    return () => clearTimeout(timer);
+  }, [query]);
 
   const openCourse = async (courseId: number, updateHash = true) => {
     try {
@@ -1574,66 +1589,123 @@ export function CoursesTab({
       </div>
 
       <form
-        className="flex gap-2 mb-4"
+        className="flex gap-2 mb-3"
         onSubmit={(e) => {
           e.preventDefault();
           loadList(filter, query);
         }}
       >
-        <input
-          className="lbt-input"
-          placeholder="Поиск курсов по названию или описанию..."
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
+        <div className="relative flex-1">
+          <input
+            className="lbt-input pr-8"
+            placeholder="Поиск курсов по названию или описанию..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          {query && (
+            <button
+              type="button"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[#8b94a8] hover:text-[#e8ecf3] cursor-pointer"
+              onClick={() => setQuery('')}
+              aria-label="Очистить поиск"
+              title="Очистить поиск"
+            >
+              ✕
+            </button>
+          )}
+        </div>
         <button type="submit" className="lbt-btn">
           <NeonIcon name="search" color="cyan" size={15} />
           Найти
         </button>
       </form>
 
-      {loading ? (
-        <div className="space-y-2">
-          {[1, 2, 3].map((n) => (
-            <div key={n} className="h-14 rounded-xl bg-[#232937]/60 animate-pulse" />
-          ))}
-        </div>
-      ) : courses.length === 0 ? (
-        <div className="text-center py-8 text-sm text-[#8b94a8]">
-          {filter === 'my'
-            ? 'У вас пока нет начатых курсов. Переключитесь на «Все курсы», чтобы начать обучение.'
-            : 'Курсы не найдены.'}
-        </div>
-      ) : (
-        <div>
-          {courses.map((c) => (
-            <div key={c.id} className="metric-row clickable" onClick={() => openCourse(c.id)}>
-              <NeonIcon name="book" color="cyan" size={18} />
-              <div className="flex-1 min-w-0">
-                <div className="text-sm font-semibold text-[#e8ecf3] truncate">{c.title}</div>
-                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#8b94a8] tabular-nums">
-                  <span>{c.sectionCount} разд. · {c.questionCount} вопр.</span>
-                  <span>·</span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <NeonDot color={statusEmojiToDotColor(c.testStatus)} scope="test" emoji={c.testStatus} />
-                    <span>Тест: {testStatusLabel(c.testStatus)}</span>
-                  </span>
-                  {c.lastAccessed ? <span>· {c.lastAccessed}</span> : null}
-                </div>
-                <ProgressBar answered={c.answeredCount ?? 0} total={c.questionCount ?? 0} compact />
-              </div>
-              <NeonDot
-                color={statusEmojiToDotColor(c.status)}
-                title={statusEmojiLabel(c.status)}
-                scope="course"
-                emoji={c.status}
-                testStatus={c.testStatus}
-              />
-              <NeonIcon name="chevron-right" color="muted" size={16} />
+      <div className="flex flex-wrap items-center gap-1.5 mb-3">
+        {(
+          [
+            { id: 'all', label: 'Все статусы' },
+            { id: 'in_progress', label: 'В процессе', dot: 'amber' as const },
+            { id: 'completed', label: 'Пройдены', dot: 'green' as const },
+            { id: 'not_started', label: 'Не начатые', dot: 'gray' as const },
+          ] as const
+        ).map((st) => (
+          <button
+            key={st.id}
+            type="button"
+            className={`lbt-btn text-[11px] min-h-[28px] py-1 px-2.5 ${statusFilter === st.id ? 'sel' : ''}`}
+            onClick={() => setStatusFilter(st.id)}
+          >
+            {'dot' in st && <NeonDot color={st.dot} />}
+            <span>{st.label}</span>
+          </button>
+        ))}
+      </div>
+
+      {(() => {
+        const visibleCourses = filterCoursesByCriteria(courses, filter, statusFilter, query);
+        if (loading) {
+          return (
+            <div className="space-y-2">
+              {[1, 2, 3].map((n) => (
+                <div key={n} className="h-14 rounded-xl bg-[#232937]/60 animate-pulse" />
+              ))}
             </div>
-          ))}
-        </div>
-      )}
+          );
+        }
+        if (visibleCourses.length === 0) {
+          return (
+            <div className="text-center py-8 text-sm text-[#8b94a8] space-y-2">
+              <div>
+                {filter === 'my' && courses.length === 0
+                  ? 'У вас пока нет начатых курсов. Переключитесь на «Все курсы», чтобы начать обучение.'
+                  : 'По выбранным фильтрам курсы не найдены.'}
+              </div>
+              {(statusFilter !== 'all' || query.trim() !== '') && (
+                <button
+                  type="button"
+                  className="lbt-btn text-xs min-h-[32px] py-1 px-3"
+                  onClick={() => {
+                    setStatusFilter('all');
+                    setQuery('');
+                  }}
+                >
+                  Сбросить фильтры
+                </button>
+              )}
+            </div>
+          );
+        }
+        return (
+          <div>
+            {visibleCourses.map((c) => (
+              <div key={c.id} className="metric-row clickable" onClick={() => openCourse(c.id)}>
+                <NeonIcon name="book" color="cyan" size={18} />
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-semibold text-[#e8ecf3] truncate">{c.title}</div>
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#8b94a8] tabular-nums">
+                    <span>{c.sectionCount} разд. · {c.questionCount} вопр.</span>
+                    <span>·</span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <NeonDot color={statusEmojiToDotColor(c.testStatus)} scope="test" emoji={c.testStatus} />
+                      <span>Тест: {testStatusLabel(c.testStatus)}</span>
+                    </span>
+                    {c.lastAccessed ? <span>· {c.lastAccessed}</span> : null}
+                  </div>
+                  <ProgressBar answered={c.answeredCount ?? 0} total={c.questionCount ?? 0} compact />
+                </div>
+                <NeonDot
+                  color={statusEmojiToDotColor(c.status)}
+                  title={statusEmojiLabel(c.status)}
+                  scope="course"
+                  emoji={c.status}
+                  testStatus={c.testStatus}
+                />
+                <NeonIcon name="chevron-right" color="muted" size={16} />
+              </div>
+            ))}
+          </div>
+        );
+      })()}
       </div>
     </div>
   );

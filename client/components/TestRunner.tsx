@@ -56,6 +56,9 @@ export function TestRunner({
   const [correctCount, setCorrectCount] = useState(0);
   const [wrongCount, setWrongCount] = useState(0);
   const [wrongAttempts, setWrongAttempts] = useState<WrongAttempt[]>([]);
+  const [questionResults, setQuestionResults] = useState<('correct' | 'wrong' | null)[]>(() =>
+    questions.map(() => null)
+  );
   const [finished, setFinished] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
@@ -69,6 +72,7 @@ export function TestRunner({
     setCorrectCount(0);
     setWrongCount(0);
     setWrongAttempts([]);
+    setQuestionResults(questions.map(() => null));
     setFinished(false);
     setConfirmExit(false);
   }, [questions]);
@@ -122,6 +126,11 @@ export function TestRunner({
 
         const nextCorrect = res.correct ? correctCount + 1 : correctCount;
         const nextWrong = res.correct ? wrongCount : wrongCount + 1;
+        setQuestionResults((prev) => {
+          const next = [...prev];
+          next[idx] = res.correct ? 'correct' : 'wrong';
+          return next;
+        });
 
         if (res.correct) {
           setCorrectCount(nextCorrect);
@@ -227,6 +236,7 @@ export function TestRunner({
       setCorrectCount(0);
       setWrongCount(0);
       setWrongAttempts([]);
+      setQuestionResults(questions.map(() => null));
       setFinished(false);
     };
     const startMistakesPractice = () => {
@@ -240,6 +250,7 @@ export function TestRunner({
       setCorrectCount(0);
       setWrongCount(0);
       setWrongAttempts([]);
+      setQuestionResults(missedQuestions.map(() => null));
       setFinished(false);
     };
 
@@ -383,14 +394,40 @@ export function TestRunner({
         )}
       </div>
 
-      <div className="h-1.5 w-full bg-[#232937] rounded-full overflow-hidden mb-4">
-        <div
-          className="h-full transition-all duration-300"
-          style={{
-            width: `${Math.round(((idx + (feedback ? 1 : 0)) / activeQuestions.length) * 100)}%`,
-            background: 'linear-gradient(90deg, var(--accent), var(--accent2))',
-          }}
-        />
+      <div
+        className="flex items-center gap-1 mb-4"
+        aria-label={`Прогресс теста: вопрос ${idx + 1} из ${activeQuestions.length}`}
+      >
+        {activeQuestions.map((aq, segIdx) => {
+          const outcome = questionResults[segIdx];
+          const isCurrent = segIdx === idx;
+          let bg = '#232937';
+          let shadow = 'none';
+          if (outcome === 'correct') {
+            bg = '#22c55e';
+            shadow = '0 0 6px rgba(34, 197, 94, 0.5)';
+          } else if (outcome === 'wrong') {
+            bg = '#ef4444';
+            shadow = '0 0 6px rgba(239, 68, 68, 0.5)';
+          } else if (isCurrent) {
+            bg = '#4fc3f7';
+            shadow = '0 0 8px rgba(79, 195, 247, 0.65)';
+          }
+          return (
+            <div
+              key={aq.id}
+              className="flex-1 h-1.5 rounded-sm transition-all duration-200"
+              style={{
+                background: bg,
+                boxShadow: shadow,
+                transform: isCurrent && !outcome ? 'scaleY(1.35)' : undefined,
+              }}
+              title={`Вопрос ${segIdx + 1}: ${
+                outcome === 'correct' ? 'верно' : outcome === 'wrong' ? 'ошибка' : isCurrent ? 'текущий' : 'ожидает'
+              }`}
+            />
+          );
+        })}
       </div>
 
       <div className="text-base font-semibold text-[#e8ecf3] mb-3 leading-relaxed">
@@ -417,11 +454,11 @@ export function TestRunner({
         {current.options.map((opt, optIdx) => {
           const isChosen = selectedOptionId === opt.id;
           const isCorrect = feedback?.correctOptionId === opt.id;
-          let cls = 'lbt-btn w-full justify-start text-left whitespace-normal py-2.5';
+          let cls = 'lbt-btn option-btn w-full py-2.5';
           if (feedback) {
-            if (isCorrect) cls = 'lbt-btn on w-full justify-start text-left whitespace-normal py-2.5';
+            if (isCorrect) cls = 'lbt-btn option-btn on w-full py-2.5';
             else if (isChosen && !feedback.correct)
-              cls = 'lbt-btn warn w-full justify-start text-left whitespace-normal py-2.5';
+              cls = 'lbt-btn option-btn warn w-full py-2.5';
           }
           return (
             <button

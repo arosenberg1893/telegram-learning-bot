@@ -1,6 +1,43 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { extractFencedCodeBlock, parseMarkdownTable } from '../utils/uiHelpers';
 import { NeonIcon } from './NeonIcon';
+
+function CodeBlock({ lang, code }: { lang: string | null; code: string }) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // clipboard unavailable
+    }
+  };
+
+  return (
+    <div className="code-block-wrap">
+      <div className="code-block-head">
+        <span className="font-mono uppercase tracking-wider text-[10px] text-[#8b94a8]">
+          {lang || 'code'}
+        </span>
+        <button
+          type="button"
+          className="inline-flex items-center gap-1 text-[11px] text-[#8b94a8] hover:text-[#4fc3f7] transition-colors cursor-pointer"
+          onClick={handleCopy}
+          aria-label="Скопировать код"
+        >
+          <NeonIcon name={copied ? 'check' : 'copy'} color={copied ? 'green' : 'cyan'} size={12} />
+          <span>{copied ? 'Скопировано' : 'Копировать'}</span>
+        </button>
+      </div>
+      <pre className="code-block font-mono text-xs">
+        <code>{code}</code>
+      </pre>
+    </div>
+  );
+}
 
 function renderInline(text: string): React.ReactNode[] {
   const tokens: React.ReactNode[] = [];
@@ -58,6 +95,59 @@ function renderProseBlock(block: string, baseKey: number): React.ReactNode {
     if (!trimmed) {
       nodes.push(<div key={`${baseKey}-sp-${k++}`} className="h-2" />);
       i++;
+      continue;
+    }
+
+    const table = parseMarkdownTable(lines, i);
+    if (table) {
+      nodes.push(
+        <div key={`${baseKey}-tbl-${k++}`} className="md-table-wrap">
+          <table className="md-table">
+            <thead>
+              <tr>
+                {table.headers.map((h, hi) => (
+                  <th key={hi} style={{ textAlign: table.alignments[hi] }}>
+                    {renderInline(h)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {table.rows.map((row, ri) => (
+                <tr key={ri}>
+                  {row.map((cell, ci) => (
+                    <td key={ci} style={{ textAlign: table.alignments[ci] }}>
+                      {renderInline(cell)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+      i = table.nextIndex;
+      continue;
+    }
+
+    if (trimmed.startsWith('>')) {
+      const quoteLines: string[] = [];
+      while (i < lines.length && lines[i].trim().startsWith('>')) {
+        quoteLines.push(lines[i].trim().replace(/^>\s?/, ''));
+        i++;
+      }
+      nodes.push(
+        <blockquote
+          key={`${baseKey}-qt-${k++}`}
+          className="border-l-2 border-[#4fc3f7] pl-3 py-1 my-1.5 bg-[#0d121b] rounded-r-lg text-[#cbd5e1] text-xs space-y-1"
+        >
+          {quoteLines.map((ql, qi) => (
+            <p key={qi} className="m-0 leading-relaxed">
+              {renderInline(ql)}
+            </p>
+          ))}
+        </blockquote>
+      );
       continue;
     }
 
@@ -133,15 +223,8 @@ export function RichContent({ text, className = '' }: { text: string; className?
     <div className={`space-y-1.5 ${className}`.trim()}>
       {parts.map((part, idx) => {
         if (part.startsWith('```') && part.endsWith('```') && part.length >= 6) {
-          const inner = part.slice(3, -3).replace(/^[a-zA-Z0-9_-]+\n/, '').replace(/^\n+|\n+$/g, '');
-          return (
-            <pre
-              key={idx}
-              className="code-block font-mono text-xs my-2"
-            >
-              <code>{inner}</code>
-            </pre>
-          );
+          const { lang, code } = extractFencedCodeBlock(part);
+          return <CodeBlock key={idx} lang={lang} code={code} />;
         }
         return renderProseBlock(part, idx);
       })}

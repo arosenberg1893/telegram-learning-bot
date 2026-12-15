@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { api, setAuthToken } from './api';
+import { api, getAuthToken, setAuthToken } from './api';
 import { AdminTab } from './components/AdminTab';
 import { AuthGate } from './components/AuthGate';
 import { CoursesTab } from './components/CoursesTab';
@@ -11,6 +11,12 @@ import { Sidebar } from './components/Sidebar';
 import { StatsTab } from './components/StatsTab';
 import { PREVIEW_ADMIN_OVERVIEW, PREVIEW_RESUME, PREVIEW_SETTINGS, PREVIEW_STATS } from './previewData';
 import type { AdminOverview, AuthSession, ResumeStudyInfo, StatsData, UserSettingsData } from './types';
+import {
+  detectToastTone,
+  loadStoredFocusMode,
+  saveStoredFocusMode,
+  type ToastTone,
+} from './utils/uiHelpers';
 
 type TabId = 'courses' | 'mistakes' | 'stats' | 'settings' | 'admin' | 'runner';
 
@@ -49,10 +55,20 @@ export default function App() {
   } | null>(null);
   const [adminOverview, setAdminOverview] = useState<AdminOverview | null>(null);
   const [userSettings, setUserSettings] = useState<UserSettingsData>(PREVIEW_SETTINGS);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ message: string; tone: ToastTone } | null>(null);
+  const [focusMode, setFocusMode] = useState<boolean>(() => loadStoredFocusMode());
+  const [showScrollTop, setShowScrollTop] = useState(false);
 
-  const notify = useCallback((msg: string) => {
-    setToast(msg);
+  const notify = useCallback((msg: string, tone?: ToastTone) => {
+    setToast({ message: msg, tone: tone ?? detectToastTone(msg) });
+  }, []);
+
+  const toggleFocusMode = useCallback(() => {
+    setFocusMode((prev) => {
+      const next = !prev;
+      saveStoredFocusMode(next);
+      return next;
+    });
   }, []);
 
   useEffect(() => {
@@ -62,7 +78,17 @@ export default function App() {
   }, [toast]);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onScroll = () => {
+      setShowScrollTop(window.scrollY > 360);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
+    const savedToken = getAuthToken();
     api
       .getAuthStatus()
       .then((status) => {
@@ -74,6 +100,24 @@ export default function App() {
         setGoogleClientId(status.googleClientId || null);
         setTelegramBotUsername(status.telegramBotUsername || null);
         setMaintenanceMode(status.maintenanceMode);
+
+        if (status.authenticated && status.userId !== null && savedToken) {
+          const restored: AuthSession = {
+            token: savedToken,
+            userId: status.userId,
+            name: status.name || 'Пользователь',
+            admin: status.admin,
+            platforms: status.platforms || [],
+          };
+          setSession(restored);
+          const fromHash =
+            typeof window !== 'undefined' && window.location.hash
+              ? tabFromHash(window.location.hash, restored.admin)
+              : null;
+          setActiveTab(fromHash ?? (restored.admin ? 'admin' : 'courses'));
+        } else if (!status.authenticated && savedToken) {
+          setAuthToken(null);
+        }
       })
       .catch(() => {
         if (cancelled) return;
@@ -145,12 +189,19 @@ export default function App() {
     (tabId: TabId) => {
       if (typeof window !== 'undefined') {
         const currentHash = window.location.hash;
-        if (activeTab === 'courses' && /^#(courses|course\/|section\/|topic\/)/.test(currentHash)) {
-          lastCoursesHashRef.current = currentHash;
-        }
-        const targetHash = tabId === 'courses' ? lastCoursesHashRef.current || '#courses' : `#${tabId}`;
-        if (window.location.hash !== targetHash) {
-          window.location.hash = targetHash;
+        if (tabId === 'courses' && activeTab === 'courses') {
+          lastCoursesHashRef.current = '#courses';
+          if (currentHash !== '#courses') {
+            window.location.hash = '#courses';
+          }
+        } else {
+          if (activeTab === 'courses' && /^#(courses|course\/|section\/|topic\/)/.test(currentHash)) {
+            lastCoursesHashRef.current = currentHash;
+          }
+          const targetHash = tabId === 'courses' ? lastCoursesHashRef.current || '#courses' : `#${tabId}`;
+          if (window.location.hash !== targetHash) {
+            window.location.hash = targetHash;
+          }
         }
       }
       setActiveTab(tabId);
@@ -296,6 +347,16 @@ export default function App() {
               <NeonIcon name={session.admin ? 'crown' : 'user'} color={session.admin ? 'amber' : 'cyan'} size={14} />
               <span className="text-[#e8ecf3] font-semibold">{session.name}</span>
             </div>
+            <button
+              type="button"
+              className={`lbt-btn focus-toggle-btn text-xs min-h-[34px] py-1.5 px-2.5 ${focusMode ? 'sel' : ''}`}
+              onClick={toggleFocusMode}
+              title={focusMode ? 'Показать боковую панель' : 'Скрыть боковую панель (режим фокуса)'}
+              aria-pressed={focusMode}
+            >
+              <NeonIcon name={focusMode ? 'minimize' : 'maximize'} color="cyan" size={14} />
+              <span>{focusMode ? 'С панелью' : 'Фокус'}</span>
+            </button>
             <button type="button" className="lbt-btn text-xs min-h-[34px] py-1.5 px-3" onClick={handleLogout}>
               <NeonIcon name="lock" color="muted" size={14} />
               Выйти
@@ -360,7 +421,7 @@ export default function App() {
             </div>
           )}
 
-          <div className="layout">
+          <div className={`layout ${focusMode ? 'focus-mode' : ''}`}>
             <main className="layout-main">
               {activeTab === 'courses' && (
                 <CoursesTab
@@ -389,7 +450,20 @@ export default function App() {
                   onProgressChanged={refreshSidebar}
                 />
               )}
-              {activeTab === 'stats' && <StatsTab previewMode={previewMode} onNotify={notify} />}
+              {activeTab === 'stats' && (
+                <StatsTab
+                  previewMode={previewMode}
+                  onOpenCourse={(courseId) => {
+                    const nextHash = `#course/${courseId}`;
+                    lastCoursesHashRef.current = nextHash;
+                    if (typeof window !== 'undefined') {
+                      window.location.hash = nextHash;
+                    }
+                    setActiveTab('courses');
+                  }}
+                  onNotify={notify}
+                />
+              )}
               {activeTab === 'settings' && (
                 <SettingsTab
                   previewMode={previewMode}
@@ -410,20 +484,59 @@ export default function App() {
               {activeTab === 'runner' && <RunnerTab onNotify={notify} />}
             </main>
 
-            <Sidebar
-              session={session}
-              previewMode={previewMode}
-              stats={stats}
-              resumeInfo={resumeInfo}
-              adminOverview={adminOverview}
-              onNavigate={selectTab}
-              onResumeLearning={handleResumeLearning}
-            />
+            {!focusMode && (
+              <Sidebar
+                session={session}
+                previewMode={previewMode}
+                stats={stats}
+                resumeInfo={resumeInfo}
+                adminOverview={adminOverview}
+                onNavigate={selectTab}
+                onResumeLearning={handleResumeLearning}
+              />
+            )}
           </div>
         </>
       )}
 
-      {toast && <div className="toast">{toast}</div>}
+      {showScrollTop && (
+        <button
+          type="button"
+          className="scroll-top-btn"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          title="Наверх"
+          aria-label="Прокрутить вверх"
+        >
+          <NeonIcon name="chevron-up" color="cyan" size={18} />
+        </button>
+      )}
+
+      {toast && (
+        <div className={`toast toast-${toast.tone}`} role="status" aria-live="polite">
+          <NeonIcon
+            name={
+              toast.tone === 'success'
+                ? 'check-circle'
+                : toast.tone === 'error'
+                  ? 'x-circle'
+                  : toast.tone === 'warn'
+                    ? 'alert'
+                    : 'zap'
+            }
+            color={
+              toast.tone === 'success'
+                ? 'green'
+                : toast.tone === 'error'
+                  ? 'red'
+                  : toast.tone === 'warn'
+                    ? 'amber'
+                    : 'cyan'
+            }
+            size={15}
+          />
+          <span>{toast.message}</span>
+        </div>
+      )}
     </div>
   );
 }

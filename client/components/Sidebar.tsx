@@ -120,15 +120,41 @@ export function Sidebar({
           </div>
         )}
 
-        <div className="svc-card text-[11px] text-[#8b94a8] leading-relaxed space-y-1">
-          <div className="font-semibold text-[#e8ecf3] flex items-center gap-1.5">
-            <NeonIcon name="link" color="cyan" size={13} />
-            Синхронизация с ботом
+        <div className="svc-card text-[11px] text-[#8b94a8] leading-relaxed space-y-2">
+          <div className="font-semibold text-[#e8ecf3] flex items-center justify-between gap-1.5">
+            <span className="flex items-center gap-1.5">
+              <NeonIcon name="link" color="cyan" size={13} />
+              Синхронизация каналов
+            </span>
           </div>
-          <p className="m-0">
-            Отправьте <code className="text-[#4fc3f7]">/web</code> боту в Telegram или ВКонтакте, чтобы перенести прогресс
-            между устройствами.
-          </p>
+          <div className="grid grid-cols-2 gap-1.5">
+            {(['TELEGRAM', 'VK'] as const).map((ch) => {
+              const connected = session.platforms.includes(ch);
+              return (
+                <div
+                  key={ch}
+                  className={`flex items-center gap-1.5 px-2 py-1 rounded border text-[11px] ${
+                    connected
+                      ? 'border-[#22c55e]/40 bg-[#22c55e]/10 text-[#dcfce7]'
+                      : 'border-[#2a3040] bg-[#0d0f14]/70 text-[#8b94a8]'
+                  }`}
+                >
+                  <NeonDot color={connected ? 'green' : 'gray'} />
+                  <span>{ch === 'TELEGRAM' ? 'Telegram' : 'ВКонтакте'}</span>
+                </div>
+              );
+            })}
+          </div>
+          {session.platforms.length < 2 && (
+            <button
+              type="button"
+              className="lbt-btn text-[11px] w-full min-h-[30px] py-1"
+              onClick={() => onNavigate('settings')}
+            >
+              <NeonIcon name="link" color="cyan" size={12} />
+              Привязать бота (/web)
+            </button>
+          )}
         </div>
       </div>
     </aside>

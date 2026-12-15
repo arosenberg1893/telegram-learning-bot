@@ -203,10 +203,9 @@ export function AuthGate({
     }
   };
 
-  // Handle Verify Email OTP
-  const handleVerifyCode = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!emailCode.trim()) {
+  const verifyCodeValue = async (rawCode: string) => {
+    const cleanCode = rawCode.trim();
+    if (!cleanCode) {
       setErrorMsg('Введите 6-значный код подтверждения');
       return;
     }
@@ -215,7 +214,7 @@ export function AuthGate({
 
     if (!backendOnline) {
       const expected = (window as any).__mockEmailCode || '739102';
-      if (emailCode.trim() !== expected && emailCode.trim() !== '123456') {
+      if (cleanCode !== expected && cleanCode !== '123456') {
         setErrorMsg(`Неверный код. Введите ${expected} или 123456`);
         setBusy(false);
         return;
@@ -234,7 +233,7 @@ export function AuthGate({
     }
 
     try {
-      const session = await api.verifyEmailCode(email.trim(), emailCode.trim());
+      const session = await api.verifyEmailCode(email.trim(), cleanCode);
       onAuthenticated(session);
       onNotify(
         session.admin
@@ -248,6 +247,12 @@ export function AuthGate({
     } finally {
       setBusy(false);
     }
+  };
+
+  // Handle Verify Email OTP
+  const handleVerifyCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await verifyCodeValue(emailCode);
   };
 
   // Handle Resend Email OTP
@@ -467,12 +472,12 @@ export function AuthGate({
 
         {/* Backend offline note */}
         {!backendOnline && (
-          <div className="p-2.5 rounded-lg border border-[#4fc3f7]/30 bg-[#4fc3f7]/8 text-xs text-[#bae6fd] flex items-center justify-between">
+          <div className="p-2.5 rounded-lg border border-[#4fc3f7]/30 bg-[#4fc3f7]/8 text-xs text-[#bae6fd] flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <NeonIcon name="server" color="cyan" size={14} />
               <span>Демо-режим (Spring Boot 8080 оффлайн)</span>
             </div>
-            <div className="flex items-center gap-1.5 text-[11px]">
+            <div className="flex items-center gap-1.5 text-[11px] whitespace-nowrap shrink-0">
               <button
                 type="button"
                 className="text-[#4fc3f7] hover:underline"
@@ -495,12 +500,12 @@ export function AuthGate({
         {/* Testing mode block (dev mode) */}
         {showDevBox && (
           <div className="p-3.5 rounded-xl border border-dashed border-[#f59e0b]/60 bg-[#f59e0b]/8 space-y-2.5">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-[#fbbf24] flex items-center gap-1.5">
                 <NeonIcon name="zap" color="amber" size={14} />
                 Тестовый вход (dev-режим)
               </span>
-              <span className="text-[10px] text-[#8b94a8]">1 клик без пароля</span>
+              <span className="text-[10px] text-[#8b94a8] whitespace-nowrap shrink-0">1 клик без пароля</span>
             </div>
 
             {testingPasswordRequired && (
@@ -515,90 +520,102 @@ export function AuthGate({
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <button
                 type="button"
-                className="lbt-btn primary text-xs"
+                className="lbt-btn primary text-xs w-full"
                 disabled={busy}
                 onClick={() => handleTestLogin('ADMIN')}
               >
                 <NeonIcon name="crown" color="amber" size={14} />
-                ⚡ Войти как Админ
+                Войти как Админ
               </button>
               <button
                 type="button"
-                className="lbt-btn text-xs"
+                className="lbt-btn text-xs w-full"
                 disabled={busy}
                 onClick={() => handleTestLogin('STUDENT')}
               >
                 <NeonIcon name="user" color="cyan" size={14} />
-                ⚡ Войти как Ученик
+                Войти как Ученик
               </button>
             </div>
           </div>
         )}
 
         {/* Navigation Tabs */}
-        <div className="grid grid-cols-5 gap-1 pt-1">
+        <div className="grid grid-cols-5 gap-1 pt-1" role="tablist" aria-label="Способы входа">
           <button
             type="button"
-            className={`lbt-btn text-xs px-1 ${tab === 'email' ? 'sel' : ''}`}
+            role="tab"
+            aria-selected={tab === 'email'}
+            className={`lbt-btn flex-col sm:flex-row gap-0.5 sm:gap-1.5 text-[10px] sm:text-xs px-1 py-1.5 min-h-[42px] sm:min-h-[38px] leading-tight ${tab === 'email' ? 'sel' : ''}`}
             onClick={() => {
               setTab('email');
               setErrorMsg(null);
             }}
             title="Вход по Email коду"
           >
-            <NeonIcon name="mail" color="cyan" size={13} />
-            <span className="hidden sm:inline">Email</span>
+            <NeonIcon name="mail" color="cyan" size={14} />
+            <span>Email</span>
           </button>
           <button
             type="button"
-            className={`lbt-btn text-xs px-1 ${tab === 'google' ? 'sel' : ''}`}
+            role="tab"
+            aria-selected={tab === 'google'}
+            className={`lbt-btn flex-col sm:flex-row gap-0.5 sm:gap-1.5 text-[10px] sm:text-xs px-1 py-1.5 min-h-[42px] sm:min-h-[38px] leading-tight ${tab === 'google' ? 'sel' : ''}`}
             onClick={() => {
               setTab('google');
               setErrorMsg(null);
             }}
             title="Google OAuth"
           >
-            <NeonIcon name="globe" color="purple" size={13} />
-            <span className="hidden sm:inline">Google</span>
+            <NeonIcon name="globe" color="purple" size={14} />
+            <span>Google</span>
           </button>
           <button
             type="button"
-            className={`lbt-btn text-xs px-1 ${tab === 'telegram' ? 'sel' : ''}`}
+            role="tab"
+            aria-selected={tab === 'telegram'}
+            className={`lbt-btn flex-col sm:flex-row gap-0.5 sm:gap-1.5 text-[10px] sm:text-xs px-1 py-1.5 min-h-[42px] sm:min-h-[38px] leading-tight ${tab === 'telegram' ? 'sel' : ''}`}
             onClick={() => {
               setTab('telegram');
               setErrorMsg(null);
             }}
             title="Telegram Widget"
           >
-            <NeonIcon name="bot" color="cyan" size={13} />
+            <NeonIcon name="bot" color="cyan" size={14} />
+            <span className="sm:hidden">TG</span>
             <span className="hidden sm:inline">Telegram</span>
           </button>
           <button
             type="button"
-            className={`lbt-btn text-xs px-1 ${tab === 'botcode' ? 'sel' : ''}`}
+            role="tab"
+            aria-selected={tab === 'botcode'}
+            className={`lbt-btn flex-col sm:flex-row gap-0.5 sm:gap-1.5 text-[10px] sm:text-xs px-1 py-1.5 min-h-[42px] sm:min-h-[38px] leading-tight ${tab === 'botcode' ? 'sel' : ''}`}
             onClick={() => {
               setTab('botcode');
               setErrorMsg(null);
             }}
             title="Код /web из бота"
           >
-            <NeonIcon name="key" color="amber" size={13} />
+            <NeonIcon name="key" color="amber" size={14} />
+            <span className="sm:hidden">Код</span>
             <span className="hidden sm:inline">Код бота</span>
           </button>
           <button
             type="button"
-            className={`lbt-btn text-xs px-1 ${tab === 'guest' ? 'sel' : ''}`}
+            role="tab"
+            aria-selected={tab === 'guest'}
+            className={`lbt-btn flex-col sm:flex-row gap-0.5 sm:gap-1.5 text-[10px] sm:text-xs px-1 py-1.5 min-h-[42px] sm:min-h-[38px] leading-tight ${tab === 'guest' ? 'sel' : ''}`}
             onClick={() => {
               setTab('guest');
               setErrorMsg(null);
             }}
             title="Гостевой доступ"
           >
-            <NeonIcon name="user" color="green" size={13} />
-            <span className="hidden sm:inline">Гость</span>
+            <NeonIcon name="user" color="green" size={14} />
+            <span>Гость</span>
           </button>
         </div>
 
@@ -675,7 +692,13 @@ export function AuthGate({
                     placeholder="••••••"
                     className="lbt-input font-mono text-center text-2xl tracking-[0.4em] font-bold text-[#4fc3f7] bg-[#0d0f14] py-2"
                     value={emailCode}
-                    onChange={(e) => setEmailCode(e.target.value.replace(/\D/g, ''))}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, '').slice(0, 6);
+                      setEmailCode(digits);
+                      if (digits.length === 6 && !busy) {
+                        void verifyCodeValue(digits);
+                      }
+                    }}
                   />
                 </div>
 

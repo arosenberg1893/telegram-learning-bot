@@ -6,6 +6,7 @@ import { NeonDot, NeonIcon, statusEmojiLabel, statusEmojiToDotColor, testStatusL
 
 interface StatsTabProps {
   previewMode: boolean;
+  onOpenCourse?: (courseId: number) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -16,7 +17,7 @@ export function formatStudyDuration(seconds: number): string {
   return `${m} мин`;
 }
 
-export function StatsTab({ previewMode, onNotify }: StatsTabProps) {
+export function StatsTab({ previewMode, onOpenCourse, onNotify }: StatsTabProps) {
   const [stats, setStats] = useState<StatsData | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -110,7 +111,14 @@ export function StatsTab({ previewMode, onNotify }: StatsTabProps) {
             ) : (
               <div className="space-y-2">
                 {stats.courses.map((row) => (
-                  <div key={row.courseId} className="svc-card space-y-2">
+                  <button
+                    key={row.courseId}
+                    type="button"
+                    onClick={() => onOpenCourse?.(row.courseId)}
+                    className={`svc-card w-full text-left space-y-2 block ${
+                      onOpenCourse ? 'cursor-pointer hover:border-[#4fc3f7]/60 transition-colors' : ''
+                    }`}
+                  >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
                         <NeonDot
@@ -122,9 +130,12 @@ export function StatsTab({ previewMode, onNotify }: StatsTabProps) {
                         />
                         <span className="text-sm font-semibold text-[#e8ecf3] truncate">{row.title}</span>
                       </div>
-                      <span className="text-xs font-mono text-[#4fc3f7] tabular-nums shrink-0">
-                        {row.percent}% ({row.answered}/{row.total})
-                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-xs font-mono text-[#4fc3f7] tabular-nums">
+                          {row.percent}% ({row.answered}/{row.total})
+                        </span>
+                        {onOpenCourse && <NeonIcon name="chevron-right" color="muted" size={14} />}
+                      </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#8b94a8]">
                       <span className="inline-flex items-center gap-1.5">
@@ -151,7 +162,7 @@ export function StatsTab({ previewMode, onNotify }: StatsTabProps) {
                         }}
                       />
                     </div>
-                  </div>
+                  </button>
                 ))}
               </div>
             )}

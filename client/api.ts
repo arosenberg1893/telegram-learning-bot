@@ -17,11 +17,13 @@ import type {
   TopicStudy,
   UserSettingsData,
 } from './types';
+import { loadStoredToken, saveStoredToken } from './utils/uiHelpers';
 
-let memoryToken: string | null = null;
+let memoryToken: string | null = loadStoredToken();
 
 export function setAuthToken(token: string | null) {
   memoryToken = token;
+  saveStoredToken(token);
 }
 
 export function getAuthToken(): string | null {
