@@ -35,6 +35,9 @@ public class UserTestResult {
     @Column(name = "wrong_count", nullable = false)
     private int wrongCount;
 
+    @Column(name = "passed")
+    private Boolean passed;
+
     @UpdateTimestamp
     @Column(name = "updated_at")
     private Instant updatedAt;

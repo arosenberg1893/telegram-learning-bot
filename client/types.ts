@@ -27,6 +27,9 @@ export interface CourseSummary {
   sectionCount: number;
   questionCount: number;
   answeredCount?: number;
+  correctCount?: number;
+  strictMode?: boolean;
+  withDistinction?: boolean;
   status: string;
   testStatus: string;
   lastAccessed: string;
@@ -41,6 +44,7 @@ export interface SectionSummary {
   topicCount: number;
   questionCount?: number;
   answeredCount?: number;
+  correctCount?: number;
   status: string;
   testStatus: string;
   lastAccessed: string;
@@ -65,6 +69,9 @@ export interface CourseDetail {
   description: string;
   questionCount?: number;
   answeredCount?: number;
+  correctCount?: number;
+  strictMode?: boolean;
+  withDistinction?: boolean;
   status: string;
   testStatus: string;
   lastAccessed: string;
@@ -79,6 +86,8 @@ export interface SectionDetail {
   description: string;
   questionCount?: number;
   answeredCount?: number;
+  correctCount?: number;
+  strictMode?: boolean;
   status: string;
   testStatus: string;
   lastAccessed: string;
@@ -105,6 +114,8 @@ export interface QuestionItem {
   blockTitle: string;
   topicTitle: string;
   topicId?: number | null;
+  sectionId?: number | null;
+  sectionTitle?: string;
   blockIndex?: number | null;
   courseTitle?: string;
   text: string;
@@ -128,9 +139,12 @@ export interface TopicStudy {
   courseTitle: string;
   title: string;
   description: string;
+  strictMode?: boolean;
   questionCount?: number;
   answeredCount?: number;
   answeredQuestionIds?: number[];
+  correctQuestionIds?: number[];
+  studiedBlockIds?: number[];
   status: string;
   testStatus: string;
   blocks: BlockItem[];
@@ -166,6 +180,7 @@ export interface CourseProgressRow {
   total: number;
   status: string;
   testStatus?: string;
+  withDistinction?: boolean;
 }
 
 export interface StatsData {
@@ -226,6 +241,7 @@ export interface AdminCourseNode {
   id: number;
   title: string;
   description: string;
+  strictMode?: boolean;
   pendingImages: number;
   sections: AdminSectionNode[];
 }

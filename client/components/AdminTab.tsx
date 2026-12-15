@@ -4,6 +4,8 @@ import {
   PREVIEW_ADMIN_COURSES,
   PREVIEW_ADMIN_OVERVIEW,
   PREVIEW_BACKUPS,
+  PREVIEW_COURSES,
+  PREVIEW_COURSE_DETAILS,
 } from '../previewData';
 import type {
   AdminCourseNode,
@@ -20,7 +22,7 @@ interface AdminTabProps {
 }
 
 type AdminModal =
-  | { kind: 'edit-course'; id: number; title: string; description: string }
+  | { kind: 'edit-course'; id: number; title: string; description: string; strictMode: boolean }
   | { kind: 'edit-section'; id: number; title: string; description: string }
   | { kind: 'delete-course'; id: number; title: string }
   | { kind: 'json-op'; op: 'replace-section' | 'create-topic' | 'replace-topic'; targetId: number; targetTitle: string }
@@ -61,6 +63,7 @@ export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps
   const [modal, setModal] = useState<AdminModal>(null);
   const [modalTitle, setModalTitle] = useState('');
   const [modalDesc, setModalDesc] = useState('');
+  const [modalStrictMode, setModalStrictMode] = useState(true);
   const [modalJson, setModalJson] = useState('');
   const [pendingList, setPendingList] = useState<PendingImageItem[]>([]);
   const [pendingLoading, setPendingLoading] = useState(false);
@@ -146,6 +149,7 @@ export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps
           id: newId,
           title: parsed.title || 'Новый импортированный курс',
           description: parsed.description || '',
+          strictMode: parsed.strictMode ?? true,
           pendingImages: 0,
           sections: [],
         };
@@ -206,15 +210,31 @@ export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps
     if (modal.kind === 'edit-course') {
       if (previewMode) {
         setCourses((prev) =>
-          prev.map((c) => (c.id === modal.id ? { ...c, title: modalTitle, description: modalDesc } : c))
+          prev.map((c) =>
+            c.id === modal.id
+              ? { ...c, title: modalTitle, description: modalDesc, strictMode: modalStrictMode }
+              : c
+          )
         );
+        const pCourse = PREVIEW_COURSES.find((c) => c.id === modal.id);
+        if (pCourse) {
+          pCourse.title = modalTitle.trim();
+          pCourse.description = modalDesc.trim();
+          pCourse.strictMode = modalStrictMode;
+        }
+        const pDetail = PREVIEW_COURSE_DETAILS[modal.id];
+        if (pDetail) {
+          pDetail.title = modalTitle.trim();
+          pDetail.description = modalDesc.trim();
+          pDetail.strictMode = modalStrictMode;
+        }
         setModal(null);
         onNotify('Курс обновлён в предпросмотре');
         return;
       }
       setBusy(true);
       try {
-        await api.adminUpdateCourse(modal.id, modalTitle.trim(), modalDesc.trim());
+        await api.adminUpdateCourse(modal.id, modalTitle.trim(), modalDesc.trim(), modalStrictMode);
         onNotify('Курс обновлён');
         setModal(null);
         await loadAll();
@@ -583,7 +603,23 @@ export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps
                           }
                         />
                         <div className="min-w-0">
-                          <div className="text-sm font-semibold text-[#e8ecf3] truncate">{course.title}</div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-semibold text-[#e8ecf3] truncate">{course.title}</span>
+                            <span
+                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border ${
+                                course.strictMode !== false
+                                  ? 'border-[#4fc3f7]/35 bg-[#4fc3f7]/10 text-[#4fc3f7]'
+                                  : 'border-[#353d52] bg-[#232937]/60 text-[#8b94a8]'
+                              }`}
+                            >
+                              <NeonIcon
+                                name={course.strictMode !== false ? 'lock' : 'unlock'}
+                                color={course.strictMode !== false ? 'cyan' : 'muted'}
+                                size={10}
+                              />
+                              {course.strictMode !== false ? 'Строгий режим' : 'Свободный'}
+                            </span>
+                          </div>
                           <div className="text-xs text-[#8b94a8] truncate">
                             {course.sections.length} разд.
                             {course.pendingImages > 0 ? ` · Ожидают фото: ${course.pendingImages}` : ''}
@@ -604,15 +640,18 @@ export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps
                         <button
                           type="button"
                           className="lbt-btn text-xs min-h-[32px] py-1 px-2.5"
-                          title="Редактировать название и описание"
+                          title="Редактировать настройки, название и описание"
                           onClick={() => {
+                            const strict = course.strictMode ?? true;
                             setModalTitle(course.title);
                             setModalDesc(course.description || '');
+                            setModalStrictMode(strict);
                             setModal({
                               kind: 'edit-course',
                               id: course.id,
                               title: course.title,
                               description: course.description || '',
+                              strictMode: strict,
                             });
                           }}
                         >
@@ -892,6 +931,24 @@ export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps
                     onChange={(e) => setModalDesc(e.target.value)}
                   />
                 </div>
+                {modal.kind === 'edit-course' && (
+                  <label className="svc-card flex items-start gap-2.5 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      className="lbt-chk mt-0.5 shrink-0"
+                      checked={modalStrictMode}
+                      onChange={(e) => setModalStrictMode(e.target.checked)}
+                    />
+                    <span className="space-y-0.5">
+                      <span className="block text-xs font-semibold text-[#e8ecf3]">
+                        Строгий последовательный режим
+                      </span>
+                      <span className="block text-[11px] text-[#8b94a8] leading-snug">
+                        Следующий блок, тема и раздел открываются только после сдачи предыдущих (по умолчанию включён).
+                      </span>
+                    </span>
+                  </label>
+                )}
                 <div className="flex justify-end gap-2 pt-2">
                   <button type="button" className="lbt-btn text-xs" onClick={() => setModal(null)}>
                     Отмена

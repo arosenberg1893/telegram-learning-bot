@@ -89,6 +89,7 @@ public class AdminWebController {
                     "id", c.getId(),
                     "title", c.getTitle(),
                     "description", c.getDescription() != null ? c.getDescription() : "",
+                    "strictMode", c.isStrictModeEnabled(),
                     "pendingImages", pending,
                     "sections", secList
             );
@@ -133,8 +134,13 @@ public class AdminWebController {
         if (req == null || req.title() == null || req.title().isBlank()) {
             throw new IllegalArgumentException("Название курса не может быть пустым");
         }
-        Course updated = courseImportService.updateCourseNameDesc(courseId, req.title().trim(), req.description());
-        return Map.of("id", updated.getId(), "title", updated.getTitle(), "description", updated.getDescription());
+        Course updated = courseImportService.updateCourseSettings(courseId, req.title().trim(), req.description(), req.strictMode());
+        return Map.of(
+                "id", updated.getId(),
+                "title", updated.getTitle(),
+                "description", updated.getDescription() != null ? updated.getDescription() : "",
+                "strictMode", updated.isStrictModeEnabled()
+        );
     }
 
     @DeleteMapping("/courses/{courseId}")

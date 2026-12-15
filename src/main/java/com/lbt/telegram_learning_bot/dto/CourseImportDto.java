@@ -9,5 +9,6 @@ import java.util.List;
 public class CourseImportDto {
     private String title;
     private String description;
+    private Boolean strictMode;
     private List<SectionImportDto> sections;
 }

@@ -69,6 +69,35 @@ public class StudyWebController {
         return new AnswerSubmitResponse(correct, correctOptionId, explanation);
     }
 
+    @PostMapping("/study/blocks/{blockId}/complete")
+    @Transactional
+    public Map<String, Object> completeEmptyBlock(HttpServletRequest request, @PathVariable Long blockId) {
+        Long userId = principal(request).userId();
+        navigationService.markBlockStudied(userId, blockId);
+        return Map.of("studied", true, "blockId", blockId);
+    }
+
+    @PostMapping("/study/test-followups")
+    @Transactional(readOnly = true)
+    public List<QuestionDto> getTestFollowUps(HttpServletRequest request, @RequestBody TestFollowUpRequest req) {
+        Long userId = principal(request).userId();
+        if (req == null || req.testType() == null || req.testId() == null || req.questionId() == null) {
+            return List.of();
+        }
+        String type = req.testType().toUpperCase();
+        List<Long> exclude = req.excludeQuestionIds() != null ? req.excludeQuestionIds() : List.of();
+        List<Question> picked;
+        if (TEST_TYPE_SECTION.equals(type)) {
+            picked = navigationService.getFollowUpQuestionsForSection(req.testId(), req.questionId(), exclude);
+        } else if (TEST_TYPE_COURSE.equals(type)) {
+            picked = navigationService.getFollowUpQuestionsForCourse(req.testId(), req.questionId(), exclude);
+        } else {
+            return List.of();
+        }
+        boolean shuffle = Boolean.TRUE.equals(userSettingsService.getSettings(userId).getShuffleOptions());
+        return picked.stream().map(q -> toQuestionDto(q, shuffle)).toList();
+    }
+
     @PostMapping("/study/test-complete")
     @Transactional
     public Map<String, Object> completeTest(HttpServletRequest request, @RequestBody TestCompleteRequest req) {
@@ -82,7 +111,9 @@ public class StudyWebController {
         }
         int correct = Math.max(0, req.correctCount());
         int wrong = Math.max(0, req.wrongCount());
-        navigationService.saveTestResult(userId, type, req.testId(), correct, wrong);
+        navigationService.saveTestResult(
+                userId, type, req.testId(), correct, wrong, req.passed(), req.rollbackType(), req.rollbackId()
+        );
         return Map.of("saved", true, "correctCount", correct, "wrongCount", wrong);
     }
 
@@ -92,34 +123,39 @@ public class StudyWebController {
         Long userId = principal(request).userId();
         boolean shuffle = Boolean.TRUE.equals(userSettingsService.getSettings(userId).getShuffleOptions());
         return navigationService.getMistakeQuestions(userId).stream()
-                .map(q -> {
-                    List<AnswerOption> opts = new ArrayList<>(navigationService.getAnswerOptionsForQuestion(q.getId()));
-                    if (shuffle) Collections.shuffle(opts);
-                    List<ImageDto> imgs = questionImageRepository.findByQuestionIdOrderByOrderIndexAsc(q.getId()).stream()
-                            .map(img -> {
-                                boolean hasFile = img.getFilePath() != null && !img.getFilePath().isBlank();
-                                return new ImageDto(img.getId(), "question", img.getDescription(), hasFile,
-                                        hasFile ? "/api/images/question/" + img.getId() : null);
-                            })
-                            .toList();
-                    Topic t = q.getBlock().getTopic();
-                    String courseTitle = (t.getSection() != null && t.getSection().getCourse() != null)
-                            ? t.getSection().getCourse().getTitle()
-                            : "";
-                    return new QuestionDto(
-                            q.getId(),
-                            q.getBlock().getId(),
-                            "Блок " + (q.getBlock().getOrderIndex() + 1),
-                            t.getTitle(),
-                            t.getId(),
-                            q.getBlock().getOrderIndex(),
-                            courseTitle,
-                            q.getText(),
-                            imgs,
-                            opts.stream().map(o -> new AnswerOptionDto(o.getId(), o.getText(), o.getOrderIndex())).toList()
-                    );
+                .map(q -> toQuestionDto(q, shuffle))
+                .toList();
+    }
+
+    private QuestionDto toQuestionDto(Question q, boolean shuffle) {
+        List<AnswerOption> opts = new ArrayList<>(navigationService.getAnswerOptionsForQuestion(q.getId()));
+        if (shuffle) Collections.shuffle(opts);
+        List<ImageDto> imgs = questionImageRepository.findByQuestionIdOrderByOrderIndexAsc(q.getId()).stream()
+                .map(img -> {
+                    boolean hasFile = img.getFilePath() != null && !img.getFilePath().isBlank();
+                    return new ImageDto(img.getId(), "question", img.getDescription(), hasFile,
+                            hasFile ? "/api/images/question/" + img.getId() : null);
                 })
                 .toList();
+        Topic t = q.getBlock().getTopic();
+        Section sec = t != null ? t.getSection() : null;
+        String courseTitle = (sec != null && sec.getCourse() != null)
+                ? sec.getCourse().getTitle()
+                : "";
+        return new QuestionDto(
+                q.getId(),
+                q.getBlock().getId(),
+                "Блок " + (q.getBlock().getOrderIndex() + 1),
+                t != null ? t.getTitle() : "",
+                t != null ? t.getId() : null,
+                sec != null ? sec.getId() : null,
+                sec != null ? sec.getTitle() : "",
+                q.getBlock().getOrderIndex(),
+                courseTitle,
+                q.getText(),
+                imgs,
+                opts.stream().map(o -> new AnswerOptionDto(o.getId(), o.getText(), o.getOrderIndex())).toList()
+        );
     }
 
     @GetMapping("/stats")
@@ -135,7 +171,7 @@ public class StudyWebController {
                 answeredMap.put((Long) row[0], (Long) row[1]);
             }
         }
-        Map<Long, String> statuses = navigationService.getCourseStatusesForUser(userId, courseIds);
+        Map<Long, NavigationService.CourseEval> evalMap = navigationService.evaluateCoursesForUser(userId, courseIds);
         Map<Long, String> testStatuses = navigationService.getCourseTestStatusesForUser(userId, courseIds);
 
         List<CourseProgressRowDto> rows = new ArrayList<>();
@@ -144,14 +180,16 @@ public class StudyWebController {
             if (total == 0) continue;
             long answered = answeredMap.getOrDefault(c.getId(), 0L);
             int percent = (int) Math.round(answered * 100.0 / total);
+            NavigationService.CourseEval ev = evalMap.get(c.getId());
             rows.add(new CourseProgressRowDto(
                     c.getId(),
                     c.getTitle(),
                     percent,
                     answered,
                     total,
-                    statuses.getOrDefault(c.getId(), EMOJI_NOT_STARTED),
-                    testStatuses.getOrDefault(c.getId(), EMOJI_NOT_STARTED)
+                    ev != null ? ev.status() : EMOJI_NOT_STARTED,
+                    testStatuses.getOrDefault(c.getId(), EMOJI_NOT_STARTED),
+                    ev != null && ev.withDistinction()
             ));
         }
 

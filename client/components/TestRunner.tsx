@@ -19,6 +19,12 @@ interface WrongAttempt {
   explanation: string | null;
 }
 
+interface EarlyFailState {
+  scopeLabel: string;
+  rollbackType: 'TOPIC' | 'SECTION';
+  rollbackId: number;
+}
+
 interface TestRunnerProps {
   title: string;
   questions: QuestionItem[];
@@ -28,7 +34,14 @@ interface TestRunnerProps {
   testId?: number;
   previewMode: boolean;
   nextActions?: TestAction[];
-  onCompleted?: (correct: number, wrong: number) => void;
+  onFetchFollowUps?: (wrongQ: QuestionItem, excludeIds: number[]) => Promise<QuestionItem[]>;
+  onEarlyFailRollback?: (info: {
+    correct: number;
+    wrong: number;
+    rollbackType: 'TOPIC' | 'SECTION';
+    rollbackId: number;
+  }) => Promise<void> | void;
+  onCompleted?: (correct: number, wrong: number, meta?: { passed: boolean; failedEarly: boolean }) => void;
   onExit: () => void;
   onNotify: (msg: string) => void;
   onMistakeResolved?: (questionId: number) => void;
@@ -43,6 +56,8 @@ export function TestRunner({
   testId,
   previewMode,
   nextActions,
+  onFetchFollowUps,
+  onEarlyFailRollback,
   onCompleted,
   onExit,
   onNotify,
@@ -59,6 +74,10 @@ export function TestRunner({
   const [questionResults, setQuestionResults] = useState<('correct' | 'wrong' | null)[]>(() =>
     questions.map(() => null)
   );
+  const [errorsByScope, setErrorsByScope] = useState<Record<number, number>>({});
+  const [failedEarly, setFailedEarly] = useState<EarlyFailState | null>(null);
+  const [earlyFailModalOpen, setEarlyFailModalOpen] = useState(false);
+  const [followUpBanner, setFollowUpBanner] = useState<string | null>(null);
   const [finished, setFinished] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
@@ -73,6 +92,10 @@ export function TestRunner({
     setWrongCount(0);
     setWrongAttempts([]);
     setQuestionResults(questions.map(() => null));
+    setErrorsByScope({});
+    setFailedEarly(null);
+    setEarlyFailModalOpen(false);
+    setFollowUpBanner(null);
     setFinished(false);
     setConfirmExit(false);
   }, [questions]);
@@ -93,16 +116,25 @@ export function TestRunner({
       }
 
       setFinished(true);
+      const total = finalCorrect + finalWrong;
+      const passedByRatio = total > 0 && finalCorrect * 2 >= total;
+      const overallPassed = !failedEarly && passedByRatio;
+
       if (effectiveTestType && effectiveTestId && !previewMode) {
         try {
-          await api.completeTest(effectiveTestType, effectiveTestId, finalCorrect, finalWrong);
+          await api.completeTest(effectiveTestType, effectiveTestId, finalCorrect, finalWrong, {
+            passed: overallPassed,
+          });
         } catch (err) {
           onNotify(err instanceof ApiError ? err.message : 'Не удалось сохранить итог теста');
         }
       }
-      onCompleted?.(finalCorrect, finalWrong);
+      onCompleted?.(finalCorrect, finalWrong, {
+        passed: overallPassed,
+        failedEarly: Boolean(failedEarly),
+      });
     },
-    [idx, activeQuestions.length, effectiveTestType, effectiveTestId, previewMode, onNotify, onCompleted]
+    [idx, activeQuestions.length, failedEarly, effectiveTestType, effectiveTestId, previewMode, onNotify, onCompleted]
   );
 
   const handleAnswer = useCallback(
@@ -148,10 +180,76 @@ export function TestRunner({
               explanation: res.explanation,
             },
           ]);
+
+          // Adaptive follow-ups & 3-error rollback for SECTION and COURSE tests
+          if ((effectiveTestType === 'SECTION' || effectiveTestType === 'COURSE') && !failedEarly) {
+            const scopeId = effectiveTestType === 'SECTION' ? current.topicId : current.sectionId;
+            if (scopeId != null) {
+              const nextScopeErrors = (errorsByScope[scopeId] ?? 0) + 1;
+              setErrorsByScope((prev) => ({ ...prev, [scopeId]: nextScopeErrors }));
+
+              if (nextScopeErrors >= 3) {
+                const rollbackType: 'TOPIC' | 'SECTION' =
+                  effectiveTestType === 'SECTION' ? 'TOPIC' : 'SECTION';
+                const scopeLabel =
+                  effectiveTestType === 'SECTION'
+                    ? current.topicTitle || 'теме'
+                    : current.sectionTitle || 'разделу';
+                setFailedEarly({ scopeLabel, rollbackType, rollbackId: scopeId });
+                setEarlyFailModalOpen(true);
+                setFollowUpBanner(
+                  `Тест не засчитан: 3 ошибки в «${scopeLabel}». ${
+                    rollbackType === 'TOPIC' ? 'Тест темы' : 'Тест раздела'
+                  } сброшен.`
+                );
+                onNotify(`Тест не засчитан: допущено 3 ошибки в «${scopeLabel}»`);
+
+                if (!previewMode && effectiveTestId) {
+                  try {
+                    await api.completeTest(effectiveTestType, effectiveTestId, nextCorrect, nextWrong, {
+                      passed: false,
+                      rollbackType,
+                      rollbackId: scopeId,
+                    });
+                  } catch {
+                    // keep UI rollback consistent even if network hiccup
+                  }
+                }
+                await onEarlyFailRollback?.({
+                  correct: nextCorrect,
+                  wrong: nextWrong,
+                  rollbackType,
+                  rollbackId: scopeId,
+                });
+              } else if (onFetchFollowUps) {
+                const excludeIds = activeQuestions.map((aq) => aq.id);
+                try {
+                  const extras = await onFetchFollowUps(current, excludeIds);
+                  const existingSet = new Set(excludeIds);
+                  const uniqueExtras = extras.filter((eq) => !existingSet.has(eq.id));
+                  if (uniqueExtras.length > 0) {
+                    setActiveQuestions((prev) => [...prev, ...uniqueExtras]);
+                    setQuestionResults((prev) => [...prev, ...uniqueExtras.map(() => null)]);
+                    const scopeName =
+                      effectiveTestType === 'SECTION'
+                        ? current.topicTitle
+                          ? `по теме «${current.topicTitle}»`
+                          : 'по теме'
+                        : 'по теме и разделу';
+                    const msg = `Добавлено доп. вопросов (${uniqueExtras.length}) ${scopeName}`;
+                    setFollowUpBanner(msg);
+                    onNotify(msg);
+                  }
+                } catch {
+                  // ignore follow-up fetch error
+                }
+              }
+            }
+          }
         }
 
         if (res.correct && autoNextOnCorrect) {
-          onNotify('✓ Верно!');
+          onNotify('Верно!');
           await advanceOrFinish(nextCorrect, nextWrong);
           return;
         }
@@ -169,10 +267,18 @@ export function TestRunner({
       submitting,
       previewMode,
       effectiveLearningMode,
+      effectiveTestType,
+      effectiveTestId,
+      failedEarly,
+      errorsByScope,
+      activeQuestions,
       correctCount,
       wrongCount,
+      idx,
       autoNextOnCorrect,
       onMistakeResolved,
+      onFetchFollowUps,
+      onEarlyFailRollback,
       onNotify,
       advanceOrFinish,
     ]
@@ -183,7 +289,7 @@ export function TestRunner({
   }, [advanceOrFinish, correctCount, wrongCount]);
 
   useEffect(() => {
-    if (finished || confirmExit || !current) return;
+    if (finished || confirmExit || earlyFailModalOpen || !current) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
@@ -203,7 +309,7 @@ export function TestRunner({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [finished, confirmExit, current, feedback, submitting, handleAnswer, handleNext]);
+  }, [finished, confirmExit, earlyFailModalOpen, current, feedback, submitting, handleAnswer, handleNext]);
 
   if (activeQuestions.length === 0) {
     return (
@@ -226,7 +332,8 @@ export function TestRunner({
   if (finished) {
     const total = correctCount + wrongCount;
     const pct = total > 0 ? Math.round((correctCount / total) * 100) : 0;
-    const tone = pct === 100 ? 'green' : pct >= 50 ? 'amber' : 'red';
+    const passed = !failedEarly && pct >= 50;
+    const tone = failedEarly ? 'red' : pct === 100 ? 'green' : pct >= 50 ? 'amber' : 'red';
     const restartFull = () => {
       setActiveQuestions(questions);
       setPracticeOnly(false);
@@ -237,6 +344,10 @@ export function TestRunner({
       setWrongCount(0);
       setWrongAttempts([]);
       setQuestionResults(questions.map(() => null));
+      setErrorsByScope({});
+      setFailedEarly(null);
+      setEarlyFailModalOpen(false);
+      setFollowUpBanner(null);
       setFinished(false);
     };
     const startMistakesPractice = () => {
@@ -251,6 +362,10 @@ export function TestRunner({
       setWrongCount(0);
       setWrongAttempts([]);
       setQuestionResults(missedQuestions.map(() => null));
+      setErrorsByScope({});
+      setFailedEarly(null);
+      setEarlyFailModalOpen(false);
+      setFollowUpBanner(null);
       setFinished(false);
     };
 
@@ -258,9 +373,23 @@ export function TestRunner({
       <div className="space-y-3">
         <div className="lbt-card">
           <div className="lbt-card-title">
-            <NeonIcon name={pct >= 50 ? 'check-circle' : 'alert'} color={tone} size={15} />
+            <NeonIcon name={passed ? 'check-circle' : 'alert'} color={tone} size={15} />
             {practiceOnly ? `Отработка ошибок · ${title}` : `Итог тестирования · ${title}`}
           </div>
+          {failedEarly && (
+            <div className="mt-2 p-3 rounded-xl border border-[#ef4444]/40 bg-[#ef4444]/10 text-xs text-[#fecaca] flex items-start gap-2">
+              <NeonIcon name="alert" color="red" size={16} className="shrink-0 mt-0.5" />
+              <div>
+                <div className="font-semibold text-sm text-[#fca5a5]">Тест не засчитан (режим самопроверки)</div>
+                <div className="mt-0.5">
+                  Допущено 3 ошибки в «{failedEarly.scopeLabel}».{' '}
+                  {failedEarly.rollbackType === 'TOPIC'
+                    ? 'Необходимо пересдать итоговый тест этой темы.'
+                    : 'Необходимо пересдать итоговый тест этого раздела.'}
+                </div>
+              </div>
+            </div>
+          )}
           <div className="grid grid-cols-3 gap-2.5 my-4">
             <div className="metric-box">
               <div className="text-xl font-bold text-[#22c55e] tabular-nums">{correctCount}</div>
@@ -282,7 +411,8 @@ export function TestRunner({
                 Отработать ошибки ({wrongAttempts.length})
               </button>
             )}
-            {nextActions &&
+            {!failedEarly &&
+              nextActions &&
               nextActions.map((act, i) => (
                 <button
                   key={i}
@@ -294,15 +424,17 @@ export function TestRunner({
                   {act.label}
                 </button>
               ))}
-            <button
-              type="button"
-              className={`lbt-btn ${nextActions && nextActions.some((a) => a.primary) ? '' : 'primary'}`}
-              onClick={restartFull}
-            >
-              <NeonIcon name="refresh" color="cyan" size={14} />
-              {practiceOnly ? 'Пройти весь тест заново' : 'Пройти ещё раз'}
-            </button>
-            <button type="button" className="lbt-btn" onClick={onExit}>
+            {!failedEarly && (
+              <button
+                type="button"
+                className={`lbt-btn ${nextActions && nextActions.some((a) => a.primary) ? '' : 'primary'}`}
+                onClick={restartFull}
+              >
+                <NeonIcon name="refresh" color="cyan" size={14} />
+                {practiceOnly ? 'Пройти весь тест заново' : 'Пройти ещё раз'}
+              </button>
+            )}
+            <button type="button" className={`lbt-btn ${failedEarly ? 'primary' : ''}`} onClick={onExit}>
               <NeonIcon name="chevron-left" color="cyan" size={14} />
               Вернуться
             </button>
@@ -361,7 +493,11 @@ export function TestRunner({
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-[#2a3040]">
         <div>
           <div className="text-xs text-[#8b94a8] uppercase tracking-wider font-semibold">
-            {practiceOnly ? `Отработка ошибок · ${title}` : title}
+            {practiceOnly
+              ? `Отработка ошибок · ${title}`
+              : failedEarly
+                ? `${title} · Самопроверка (не засчитан)`
+                : title}
           </div>
           <div className="text-xs text-[#5f6879] mt-0.5 tabular-nums">
             Вопрос {idx + 1} из {activeQuestions.length}
@@ -394,6 +530,19 @@ export function TestRunner({
         )}
       </div>
 
+      {followUpBanner && (
+        <div
+          className={`mb-3 px-3 py-2 rounded-lg border text-xs flex items-center gap-2 ${
+            failedEarly
+              ? 'border-[#ef4444]/40 bg-[#ef4444]/10 text-[#fecaca]'
+              : 'border-[#f59e0b]/40 bg-[#f59e0b]/10 text-[#fde68a]'
+          }`}
+        >
+          <NeonIcon name={failedEarly ? 'alert' : 'zap'} color={failedEarly ? 'red' : 'amber'} size={14} />
+          <span>{followUpBanner}</span>
+        </div>
+      )}
+
       <div
         className="flex items-center gap-1 mb-4"
         aria-label={`Прогресс теста: вопрос ${idx + 1} из ${activeQuestions.length}`}
@@ -415,7 +564,7 @@ export function TestRunner({
           }
           return (
             <div
-              key={aq.id}
+              key={`${aq.id}-${segIdx}`}
               className="flex-1 h-1.5 rounded-sm transition-all duration-200"
               style={{
                 background: bg,
@@ -519,6 +668,43 @@ export function TestRunner({
               {idx + 1 < activeQuestions.length ? 'Следующий вопрос' : 'Завершить тест'}
             </button>
             <span className="hidden sm:inline text-[11px] text-[#8b94a8]">Enter или →</span>
+          </div>
+        </div>
+      )}
+
+      {earlyFailModalOpen && failedEarly && (
+        <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Тест не засчитан">
+          <div className="modal space-y-4">
+            <div className="flex items-center gap-2.5 text-[#fca5a5]">
+              <NeonIcon name="alert" color="red" size={22} />
+              <h3 className="text-base font-bold">Тест не засчитан</h3>
+            </div>
+            <p className="text-xs text-[#cbd5e1] leading-relaxed">
+              Допущено 3 ошибки в «{failedEarly.scopeLabel}». Итоговый тест{' '}
+              {failedEarly.rollbackType === 'TOPIC' ? 'этой темы' : 'этого раздела'} сброшен и требует пересдачи.
+            </p>
+            <p className="text-xs text-[#8b94a8] leading-relaxed">
+              Вы можете выйти прямо сейчас или продолжить до конца для самопроверки — ошибки сохранятся в «Моих ошибках», но тест останется незасчитанным.
+            </p>
+            <div className="flex flex-wrap justify-end gap-2 pt-1">
+              <button
+                type="button"
+                className="lbt-btn warn text-xs"
+                onClick={() => {
+                  setEarlyFailModalOpen(false);
+                  onExit();
+                }}
+              >
+                Выйти из теста
+              </button>
+              <button
+                type="button"
+                className="lbt-btn primary text-xs"
+                onClick={() => setEarlyFailModalOpen(false)}
+              >
+                Продолжить для самопроверки
+              </button>
+            </div>
           </div>
         </div>
       )}

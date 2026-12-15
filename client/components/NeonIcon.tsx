@@ -59,7 +59,8 @@ export type NeonIconName =
   | 'copy'
   | 'maximize'
   | 'minimize'
-  | 'chevron-up';
+  | 'chevron-up'
+  | 'award';
 
 const PATHS: Record<NeonIconName, React.ReactNode> = {
   mail: (
@@ -299,6 +300,12 @@ const PATHS: Record<NeonIconName, React.ReactNode> = {
     </>
   ),
   'chevron-up': <path d="m18 15-6-6-6 6" />,
+  award: (
+    <>
+      <circle cx="12" cy="8" r="6" />
+      <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11" />
+    </>
+  ),
 };
 
 export function NeonIcon({
@@ -466,7 +473,11 @@ export function NeonDot({
                       </div>
                       <div className="flex items-start gap-1.5">
                         <span className="neon-dot amber mt-1 shrink-0" />
-                        <span>Изучение начато, есть ошибки/пропуски или тест темы сдан не на 100%.</span>
+                        <span>Изучение начато (≥ 50% верных ответов), есть пропуски или тест темы сдан не на 100%.</span>
+                      </div>
+                      <div className="flex items-start gap-1.5">
+                        <span className="neon-dot red mt-1 shrink-0" />
+                        <span>Менее 50% верных ответов — тему стоит повторить.</span>
                       </div>
                       <div className="flex items-start gap-1.5">
                         <span className="neon-dot gray mt-1 shrink-0" />
@@ -481,7 +492,11 @@ export function NeonDot({
                       </div>
                       <div className="flex items-start gap-1.5">
                         <span className="neon-dot amber mt-1 shrink-0" />
-                        <span>Есть незавершённые темы или тест раздела сдан не на 100%.</span>
+                        <span>Есть незавершённые темы (≥ 50% верных ответов) или тест раздела сдан не на 100%.</span>
+                      </div>
+                      <div className="flex items-start gap-1.5">
+                        <span className="neon-dot red mt-1 shrink-0" />
+                        <span>Менее 50% верных ответов в разделе — рекомендуется повторение.</span>
                       </div>
                       <div className="flex items-start gap-1.5">
                         <span className="neon-dot gray mt-1 shrink-0" />
@@ -492,11 +507,15 @@ export function NeonDot({
                     <>
                       <div className="flex items-start gap-1.5">
                         <span className="neon-dot green mt-1 shrink-0" />
-                        <span>Все разделы и темы завершены (100%) и итоговый тест курса сдан на 100%.</span>
+                        <span>Все разделы сданы, в каждом банке решено ≥ 50% вопросов и итоговый тест курса сдан.</span>
                       </div>
                       <div className="flex items-start gap-1.5">
                         <span className="neon-dot amber mt-1 shrink-0" />
-                        <span>Есть незавершённые темы/разделы или итоговый тест курса сдан не на 100%.</span>
+                        <span>Обучение в процессе: выполнены не все условия завершения курса.</span>
+                      </div>
+                      <div className="flex items-start gap-1.5">
+                        <span className="neon-dot red mt-1 shrink-0" />
+                        <span>Менее 50% верных ответов в курсе — требуется повторение.</span>
                       </div>
                       <div className="flex items-start gap-1.5">
                         <span className="neon-dot gray mt-1 shrink-0" />
@@ -526,7 +545,7 @@ export function NeonDot({
                     </span>
                     <span className="inline-flex items-center gap-1.5">
                       <span className="neon-dot red shrink-0" />
-                      <span>&lt;50% (только для теста)</span>
+                      <span>&lt;50%</span>
                     </span>
                     <span className="inline-flex items-center gap-1.5">
                       <span className="neon-dot gray shrink-0" />

@@ -37,6 +37,9 @@ public final class WebDtos {
             int sectionCount,
             long questionCount,
             long answeredCount,
+            long correctCount,
+            boolean strictMode,
+            boolean withDistinction,
             String status,
             String testStatus,
             String lastAccessed
@@ -51,6 +54,7 @@ public final class WebDtos {
             int topicCount,
             long questionCount,
             long answeredCount,
+            long correctCount,
             String status,
             String testStatus,
             String lastAccessed
@@ -75,6 +79,9 @@ public final class WebDtos {
             String description,
             long questionCount,
             long answeredCount,
+            long correctCount,
+            boolean strictMode,
+            boolean withDistinction,
             String status,
             String testStatus,
             String lastAccessed,
@@ -89,6 +96,8 @@ public final class WebDtos {
             String description,
             long questionCount,
             long answeredCount,
+            long correctCount,
+            boolean strictMode,
             String status,
             String testStatus,
             String lastAccessed,
@@ -115,6 +124,8 @@ public final class WebDtos {
             String blockTitle,
             String topicTitle,
             Long topicId,
+            Long sectionId,
+            String sectionTitle,
             Integer blockIndex,
             String courseTitle,
             String text,
@@ -138,9 +149,12 @@ public final class WebDtos {
             String courseTitle,
             String title,
             String description,
+            boolean strictMode,
             long questionCount,
             long answeredCount,
             List<Long> answeredQuestionIds,
+            List<Long> correctQuestionIds,
+            List<Long> studiedBlockIds,
             String status,
             String testStatus,
             List<BlockDto> blocks
@@ -178,7 +192,17 @@ public final class WebDtos {
             String testType,
             Long testId,
             int correctCount,
-            int wrongCount
+            int wrongCount,
+            Boolean passed,
+            String rollbackType,
+            Long rollbackId
+    ) {}
+
+    public record TestFollowUpRequest(
+            String testType,
+            Long testId,
+            Long questionId,
+            List<Long> excludeQuestionIds
     ) {}
 
     public record CourseProgressRowDto(
@@ -188,7 +212,8 @@ public final class WebDtos {
             long answered,
             long total,
             String status,
-            String testStatus
+            String testStatus,
+            boolean withDistinction
     ) {}
 
     public record StatsDto(
@@ -253,7 +278,8 @@ public final class WebDtos {
 
     public record UpdateNameDescRequest(
             String title,
-            String description
+            String description,
+            Boolean strictMode
     ) {}
 
     public record BackupEntryDto(

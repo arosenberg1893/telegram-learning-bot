@@ -180,6 +180,11 @@ public interface UserProgressRepository extends JpaRepository<UserProgress, Long
      */
     Optional<UserProgress> findByUserIdAndSectionId(Long userId, Long sectionId);
 
+    Optional<UserProgress> findFirstByUserIdAndBlockIdAndQuestionIsNull(Long userId, Long blockId);
+
+    @Query("SELECT DISTINCT p.block.id FROM UserProgress p WHERE p.userId = :userId AND p.topic.id = :topicId AND p.block IS NOT NULL AND p.question IS NULL AND p.isPassed = true")
+    List<Long> findStudiedBlockIdsByUserAndTopic(@Param("userId") Long userId, @Param("topicId") Long topicId);
+
     // ================== НОВЫЙ МЕТОД ДЛЯ СЛИЯНИЯ АККАУНТОВ ==================
     /**
      * Копирует все записи прогресса из slaveInternalUserId в masterInternalUserId.

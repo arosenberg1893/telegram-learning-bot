@@ -129,6 +129,12 @@ export function StatsTab({ previewMode, onOpenCourse, onNotify }: StatsTabProps)
                           testStatus={row.testStatus}
                         />
                         <span className="text-sm font-semibold text-[#e8ecf3] truncate">{row.title}</span>
+                        {row.withDistinction && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#f59e0b]/15 text-[#fbbf24] border border-[#f59e0b]/40 shrink-0">
+                            <NeonIcon name="award" color="amber" size={12} />
+                            С отличием
+                          </span>
+                        )}
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                         <span className="text-xs font-mono text-[#4fc3f7] tabular-nums">

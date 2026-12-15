@@ -58,6 +58,7 @@ public class CourseImportService {
         Course course = new Course();
         course.setTitle(dto.getTitle());
         course.setDescription(dto.getDescription());
+        course.setStrictMode(dto.getStrictMode() != null ? dto.getStrictMode() : Boolean.TRUE);
         course = courseRepository.save(course);
 
         int sectionOrder = 0;
@@ -406,10 +407,16 @@ public class CourseImportService {
 
     @Transactional
     public Course updateCourseNameDesc(Long courseId, String title, String description) {
+        return updateCourseSettings(courseId, title, description, null);
+    }
+
+    @Transactional
+    public Course updateCourseSettings(Long courseId, String title, String description, Boolean strictMode) {
         Course course = courseRepository.findById(courseId)
                 .orElseThrow(() -> new RuntimeException("Course not found"));
         if (title != null && !title.isEmpty()) course.setTitle(title);
         if (description != null) course.setDescription(description);
+        if (strictMode != null) course.setStrictMode(strictMode);
         return courseRepository.save(course);
     }
 

@@ -14,6 +14,7 @@ import type { AdminOverview, AuthSession, ResumeStudyInfo, StatsData, UserSettin
 import {
   detectToastTone,
   loadStoredFocusMode,
+  sanitizeToastMessage,
   saveStoredFocusMode,
   type ToastTone,
 } from './utils/uiHelpers';
@@ -60,7 +61,8 @@ export default function App() {
   const [showScrollTop, setShowScrollTop] = useState(false);
 
   const notify = useCallback((msg: string, tone?: ToastTone) => {
-    setToast({ message: msg, tone: tone ?? detectToastTone(msg) });
+    const clean = sanitizeToastMessage(msg);
+    setToast({ message: clean, tone: tone ?? detectToastTone(msg) });
   }, []);
 
   const toggleFocusMode = useCallback(() => {
@@ -255,6 +257,10 @@ export default function App() {
     setResumeTrigger(null);
     setAdminOverview(null);
     setUserSettings(PREVIEW_SETTINGS);
+    lastCoursesHashRef.current = '#courses';
+    if (typeof window !== 'undefined' && window.location.hash) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
     setActiveTab('courses');
   };
 
@@ -427,6 +433,7 @@ export default function App() {
                 <CoursesTab
                   previewMode={previewMode}
                   userId={session.userId}
+                  isAdmin={Boolean(session.admin)}
                   autoNextOnCorrect={userSettings.autoNextOnCorrect}
                   autoNextBlock={userSettings.autoNextBlock}
                   scrollToTopOnBlock={userSettings.scrollToTopOnBlock}

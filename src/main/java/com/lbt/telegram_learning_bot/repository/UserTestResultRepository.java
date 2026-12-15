@@ -16,7 +16,7 @@ public interface UserTestResultRepository extends JpaRepository<UserTestResult, 
 
     Optional<UserTestResult> findByUserIdAndTestTypeAndTestId(Long userId, String testType, Long testId);
 
-    @Query("SELECT t.testId, t.correctCount, t.wrongCount FROM UserTestResult t WHERE t.userId = :userId AND t.testType = :testType AND t.testId IN :testIds")
+    @Query("SELECT t.testId, t.correctCount, t.wrongCount, t.passed FROM UserTestResult t WHERE t.userId = :userId AND t.testType = :testType AND t.testId IN :testIds")
     List<Object[]> findTestResultsByUserAndTestIds(@Param("userId") Long userId, @Param("testType") String testType, @Param("testIds") List<Long> testIds);
 
     @Modifying

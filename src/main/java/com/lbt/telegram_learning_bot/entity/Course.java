@@ -27,6 +27,13 @@ public class Course {
     @Column(columnDefinition = "TEXT")
     private String description;
 
+    @Column(name = "strict_mode")
+    private Boolean strictMode = true;
+
+    public boolean isStrictModeEnabled() {
+        return !Boolean.FALSE.equals(strictMode);
+    }
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private Instant createdAt;

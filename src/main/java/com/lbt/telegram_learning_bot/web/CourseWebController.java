@@ -73,23 +73,29 @@ public class CourseWebController {
         }
 
         List<Long> courseIds = pageResult.getItems().stream().map(Course::getId).toList();
-        Map<Long, String> statusMap = navigationService.getCourseStatusesForUser(userId, courseIds);
+        Map<Long, NavigationService.CourseEval> evalMap = navigationService.evaluateCoursesForUser(userId, courseIds);
         Map<Long, String> testStatusMap = navigationService.getCourseTestStatusesForUser(userId, courseIds);
         Map<Long, Long> questionCounts = courseRepository.countQuestionsByCourseIds(courseIds);
         Map<Long, Long> answeredCounts = navigationService.getAnsweredQuestionCountsForCourses(userId, courseIds);
 
         List<CourseSummaryDto> items = pageResult.getItems().stream()
-                .map(c -> new CourseSummaryDto(
-                        c.getId(),
-                        c.getTitle(),
-                        c.getDescription(),
-                        sectionRepository.findByCourseIdOrderByOrderIndexAsc(c.getId()).size(),
-                        questionCounts.getOrDefault(c.getId(), 0L),
-                        answeredCounts.getOrDefault(c.getId(), 0L),
-                        statusMap.getOrDefault(c.getId(), EMOJI_NOT_STARTED),
-                        testStatusMap.getOrDefault(c.getId(), EMOJI_NOT_STARTED),
-                        navigationService.getLastAccessedTime(userId, c.getId())
-                ))
+                .map(c -> {
+                    NavigationService.CourseEval eval = evalMap.get(c.getId());
+                    return new CourseSummaryDto(
+                            c.getId(),
+                            c.getTitle(),
+                            c.getDescription(),
+                            sectionRepository.findByCourseIdOrderByOrderIndexAsc(c.getId()).size(),
+                            questionCounts.getOrDefault(c.getId(), 0L),
+                            answeredCounts.getOrDefault(c.getId(), 0L),
+                            eval != null ? eval.correctCount() : 0L,
+                            c.isStrictModeEnabled(),
+                            eval != null && eval.withDistinction(),
+                            eval != null ? eval.status() : EMOJI_NOT_STARTED,
+                            testStatusMap.getOrDefault(c.getId(), EMOJI_NOT_STARTED),
+                            navigationService.getLastAccessedTime(userId, c.getId())
+                    );
+                })
                 .toList();
 
         return Map.of(
@@ -112,6 +118,8 @@ public class CourseWebController {
         List<Long> sectionIds = sections.stream().map(Section::getId).toList();
         Map<Long, Long> sectionQuestionCounts = navigationService.getQuestionCountsForSections(sectionIds);
         Map<Long, Long> sectionAnsweredCounts = navigationService.getAnsweredQuestionCountsForSections(userId, sectionIds);
+        NavigationService.CourseEval courseEval = navigationService.evaluateCoursesForUser(userId, List.of(courseId)).get(courseId);
+        Map<Long, Long> secCorrectMap = courseEval != null ? courseEval.sectionCorrectCounts() : Map.of();
 
         long totalQuestions = 0L;
         long totalAnswered = 0L;
@@ -119,6 +127,7 @@ public class CourseWebController {
         for (Section s : sections) {
             long qCount = sectionQuestionCounts.getOrDefault(s.getId(), 0L);
             long aCount = Math.min(qCount, sectionAnsweredCounts.getOrDefault(s.getId(), 0L));
+            long cCount = Math.min(qCount, secCorrectMap.getOrDefault(s.getId(), 0L));
             totalQuestions += qCount;
             totalAnswered += aCount;
             sectionDtos.add(new SectionSummaryDto(
@@ -130,6 +139,7 @@ public class CourseWebController {
                     topicRepository.findBySectionIdOrderByOrderIndexAsc(s.getId()).size(),
                     qCount,
                     aCount,
+                    cCount,
                     navigationService.getSectionStatusEmoji(userId, s.getId()),
                     navigationService.getSectionTestStatus(userId, s.getId()),
                     formatInstant(navigationService.getSectionLastAccessed(userId, s.getId()))
@@ -142,7 +152,10 @@ public class CourseWebController {
                 course.getDescription(),
                 totalQuestions,
                 totalAnswered,
-                navigationService.getCourseStatusEmoji(userId, courseId),
+                courseEval != null ? courseEval.correctCount() : 0L,
+                course.isStrictModeEnabled(),
+                courseEval != null && courseEval.withDistinction(),
+                courseEval != null ? courseEval.status() : EMOJI_NOT_STARTED,
                 navigationService.getCourseTestStatus(userId, courseId),
                 navigationService.getLastAccessedTime(userId, courseId),
                 sectionDtos
@@ -186,14 +199,22 @@ public class CourseWebController {
             ));
         }
 
+        Long courseId = section.getCourse().getId();
+        NavigationService.CourseEval courseEval = navigationService.evaluateCoursesForUser(userId, List.of(courseId)).get(courseId);
+        long secCorrect = courseEval != null
+                ? Math.min(totalQuestions, courseEval.sectionCorrectCounts().getOrDefault(sectionId, 0L))
+                : 0L;
+
         return new SectionDetailDto(
                 section.getId(),
-                section.getCourse().getId(),
+                courseId,
                 section.getCourse().getTitle(),
                 section.getTitle(),
                 section.getDescription(),
                 totalQuestions,
                 totalAnswered,
+                secCorrect,
+                section.getCourse().isStrictModeEnabled(),
                 navigationService.getSectionStatusEmoji(userId, sectionId),
                 navigationService.getSectionTestStatus(userId, sectionId),
                 formatInstant(navigationService.getSectionLastAccessed(userId, sectionId)),
@@ -227,6 +248,8 @@ public class CourseWebController {
 
         long totalQuestions = blockDtos.stream().mapToLong(b -> b.questions().size()).sum();
         List<Long> answeredIds = navigationService.getAnsweredQuestionIdsForTopic(userId, topicId);
+        List<Long> correctIds = navigationService.getCorrectQuestionIdsForTopic(userId, topicId);
+        List<Long> studiedBlockIds = navigationService.getStudiedBlockIdsForTopic(userId, topicId);
         long answeredCount = Math.min(totalQuestions, answeredIds.size());
 
         return new TopicStudyDto(
@@ -237,9 +260,12 @@ public class CourseWebController {
                 topic.getSection().getCourse().getTitle(),
                 topic.getTitle(),
                 topic.getDescription(),
+                topic.getSection().getCourse().isStrictModeEnabled(),
                 totalQuestions,
                 answeredCount,
                 answeredIds,
+                correctIds,
+                studiedBlockIds,
                 navigationService.getTopicStatusEmoji(userId, topicId),
                 navigationService.getTopicTestStatus(userId, topicId),
                 blockDtos
@@ -442,12 +468,16 @@ public class CourseWebController {
         String courseTitle = (topic != null && topic.getSection() != null && topic.getSection().getCourse() != null)
                 ? topic.getSection().getCourse().getTitle()
                 : "";
+        Long sectionId = (topic != null && topic.getSection() != null) ? topic.getSection().getId() : null;
+        String sectionTitle = (topic != null && topic.getSection() != null) ? topic.getSection().getTitle() : "";
         return new QuestionDto(
                 q.getId(),
                 block.getId(),
                 "Блок " + (block.getOrderIndex() + 1),
                 topic != null ? topic.getTitle() : "",
                 topic != null ? topic.getId() : null,
+                sectionId,
+                sectionTitle,
                 block.getOrderIndex(),
                 courseTitle,
                 q.getText(),

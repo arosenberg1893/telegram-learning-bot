@@ -145,10 +145,38 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ questionId, optionId, learningMode }),
     }),
-  completeTest: (testType: 'TOPIC' | 'SECTION' | 'COURSE', testId: number, correctCount: number, wrongCount: number) =>
+  completeEmptyBlock: (blockId: number) =>
+    request<{ studied: boolean; blockId: number }>(`/api/study/blocks/${blockId}/complete`, {
+      method: 'POST',
+    }),
+  getTestFollowUps: (
+    testType: 'SECTION' | 'COURSE',
+    testId: number,
+    questionId: number,
+    excludeQuestionIds: number[]
+  ) =>
+    request<QuestionItem[]>('/api/study/test-followups', {
+      method: 'POST',
+      body: JSON.stringify({ testType, testId, questionId, excludeQuestionIds }),
+    }),
+  completeTest: (
+    testType: 'TOPIC' | 'SECTION' | 'COURSE',
+    testId: number,
+    correctCount: number,
+    wrongCount: number,
+    opts?: { passed?: boolean; rollbackType?: 'TOPIC' | 'SECTION'; rollbackId?: number }
+  ) =>
     request<{ saved: boolean }>('/api/study/test-complete', {
       method: 'POST',
-      body: JSON.stringify({ testType, testId, correctCount, wrongCount }),
+      body: JSON.stringify({
+        testType,
+        testId,
+        correctCount,
+        wrongCount,
+        passed: opts?.passed,
+        rollbackType: opts?.rollbackType,
+        rollbackId: opts?.rollbackId,
+      }),
     }),
   getMistakes: () => request<QuestionItem[]>('/api/study/mistakes'),
   getResumeStudy: () => request<ResumeStudyInfo>('/api/study/resume'),
@@ -184,10 +212,10 @@ export const api = {
       body: fd,
     });
   },
-  adminUpdateCourse: (courseId: number, title: string, description: string) =>
-    request<{ id: number; title: string }>(`/api/admin/courses/${courseId}`, {
+  adminUpdateCourse: (courseId: number, title: string, description: string, strictMode?: boolean) =>
+    request<{ id: number; title: string; description?: string; strictMode?: boolean }>(`/api/admin/courses/${courseId}`, {
       method: 'PUT',
-      body: JSON.stringify({ title, description }),
+      body: JSON.stringify({ title, description, strictMode }),
     }),
   adminDeleteCourse: (courseId: number) =>
     request<{ deleted: boolean }>(`/api/admin/courses/${courseId}`, { method: 'DELETE' }),
