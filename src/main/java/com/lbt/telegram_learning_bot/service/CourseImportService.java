@@ -281,15 +281,32 @@ public class CourseImportService {
         // Пересчитываем imageIndex для вопросов (imageIndex уже сдвинут блочными картинками)
         List<AnswerOption> allOptions = new ArrayList<>();
         List<QuestionImage> allQuestionImages = new ArrayList<>();
+        List<Question> twinQuestions = new ArrayList<>();
+        List<QuestionTwinImportDto> twinDtos = new ArrayList<>();
 
         // Воссоздаём соответствие вопрос → dto (сохранённые вопросы в том же порядке)
         int qGlobalIdx = 0;
         for (int i = 0; i < blocks.size(); i++) {
+            Block block = blocks.get(i);
             BlockImportDto blockDto = blockDtos.get(i);
             if (blockDto.getQuestions() == null) continue;
 
             for (QuestionImportDto qDto : blockDto.getQuestions()) {
                 Question question = allQuestions.get(qGlobalIdx++);
+
+                // Если передан вопрос-двойник (twin), готовим его для сохранения
+                if (qDto.getTwin() != null) {
+                    Question twinQ = new Question();
+                    twinQ.setBlock(block);
+                    twinQ.setText(qDto.getTwin().getText());
+                    twinQ.setExplanation(qDto.getTwin().getExplanation() != null && !qDto.getTwin().getExplanation().isBlank()
+                            ? qDto.getTwin().getExplanation()
+                            : question.getExplanation());
+                    twinQ.setOrderIndex(question.getOrderIndex());
+                    twinQ.setPrototypeQuestion(question);
+                    twinQuestions.add(twinQ);
+                    twinDtos.add(qDto.getTwin());
+                }
 
                 // Варианты ответов
                 int optOrder = 0;
@@ -321,6 +338,24 @@ public class CourseImportService {
                         }
                         allQuestionImages.add(qi);
                     }
+                }
+            }
+        }
+
+        // Batch сохранение вопросов-двойников и их вариантов ответов
+        if (!twinQuestions.isEmpty()) {
+            twinQuestions = questionRepository.saveAll(twinQuestions);
+            for (int tIdx = 0; tIdx < twinQuestions.size(); tIdx++) {
+                Question savedTwin = twinQuestions.get(tIdx);
+                QuestionTwinImportDto tDto = twinDtos.get(tIdx);
+                int optOrder = 0;
+                for (String optText : tDto.getOptions()) {
+                    AnswerOption opt = new AnswerOption();
+                    opt.setQuestion(savedTwin);
+                    opt.setText(optText);
+                    opt.setIsCorrect(optOrder == tDto.getCorrectIndex());
+                    opt.setOrderIndex(optOrder++);
+                    allOptions.add(opt);
                 }
             }
         }
@@ -564,6 +599,27 @@ public class CourseImportService {
                 if (question.getCorrectIndex() < 0 || question.getCorrectIndex() >= question.getOptions().size()) {
                     errors.add(qPrefix + ": correctIndex (" + question.getCorrectIndex()
                             + ") вне допустимого диапазона [0.." + (question.getOptions().size() - 1) + "]");
+                }
+            }
+            if (question.getTwin() != null) {
+                QuestionTwinImportDto twin = question.getTwin();
+                String tPrefix = qPrefix + ", вопрос-двойник (twin)";
+                if (twin.getText() == null || twin.getText().trim().isEmpty()) {
+                    errors.add(tPrefix + ": текст вопроса не может быть пустым");
+                }
+                if (twin.getOptions() == null || twin.getOptions().size() < 2) {
+                    errors.add(tPrefix + ": должно быть не менее 2 вариантов ответа");
+                } else {
+                    for (int to = 0; to < twin.getOptions().size(); to++) {
+                        String toOpt = twin.getOptions().get(to);
+                        if (toOpt == null || toOpt.trim().isEmpty()) {
+                            errors.add(tPrefix + ", вариант " + (to + 1) + ": текст варианта не может быть пустым");
+                        }
+                    }
+                    if (twin.getCorrectIndex() < 0 || twin.getCorrectIndex() >= twin.getOptions().size()) {
+                        errors.add(tPrefix + ": correctIndex (" + twin.getCorrectIndex()
+                                + ") вне допустимого диапазона [0.." + (twin.getOptions().size() - 1) + "]");
+                    }
                 }
             }
         }

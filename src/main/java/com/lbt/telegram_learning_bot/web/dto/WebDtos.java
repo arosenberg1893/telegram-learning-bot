@@ -118,6 +118,15 @@ public final class WebDtos {
             int orderIndex
     ) {}
 
+    public record QuestionTwinDto(
+            Long id,
+            Long prototypeQuestionId,
+            String text,
+            List<AnswerOptionDto> options,
+            Long correctOptionId,
+            String explanation
+    ) {}
+
     public record QuestionDto(
             Long id,
             Long blockId,
@@ -130,8 +139,27 @@ public final class WebDtos {
             String courseTitle,
             String text,
             List<ImageDto> images,
-            List<AnswerOptionDto> options
-    ) {}
+            List<AnswerOptionDto> options,
+            Long prototypeQuestionId,
+            QuestionTwinDto twin
+    ) {
+        public QuestionDto(
+                Long id,
+                Long blockId,
+                String blockTitle,
+                String topicTitle,
+                Long topicId,
+                Long sectionId,
+                String sectionTitle,
+                Integer blockIndex,
+                String courseTitle,
+                String text,
+                List<ImageDto> images,
+                List<AnswerOptionDto> options
+        ) {
+            this(id, blockId, blockTitle, topicTitle, topicId, sectionId, sectionTitle, blockIndex, courseTitle, text, images, options, null, null);
+        }
+    }
 
     public record BlockDto(
             Long id,

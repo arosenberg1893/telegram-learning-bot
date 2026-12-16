@@ -242,9 +242,9 @@ class LearningDataJpaTest {
         studyTime.setLastActionAt(Instant.now());
         userStudyTimeRepository.save(studyTime);
 
-        userTestResultRepository.save(new UserTestResult(null, userId, TEST_TYPE_TOPIC, topic.getId(), 1, 0, Instant.now()));
-        userTestResultRepository.save(new UserTestResult(null, userId, TEST_TYPE_SECTION, section.getId(), 1, 0, Instant.now()));
-        userTestResultRepository.save(new UserTestResult(null, userId, TEST_TYPE_COURSE, course.getId(), 1, 0, Instant.now()));
+        userTestResultRepository.save(new UserTestResult(null, userId, TEST_TYPE_TOPIC, topic.getId(), 1, 0, true, Instant.now()));
+        userTestResultRepository.save(new UserTestResult(null, userId, TEST_TYPE_SECTION, section.getId(), 1, 0, true, Instant.now()));
+        userTestResultRepository.save(new UserTestResult(null, userId, TEST_TYPE_COURSE, course.getId(), 1, 0, true, Instant.now()));
     }
 
     private CourseImportDto sampleCourse(String title) {

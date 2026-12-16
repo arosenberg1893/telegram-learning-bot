@@ -257,4 +257,57 @@ class CourseImportServiceTest {
         assertThat(CourseImportService.compareNatural("img2.png", "img10.png")).isLessThan(0);
         assertThat(CourseImportService.compareNatural("01_a.png", "2_b.png")).isLessThan(0);
     }
+
+    @Test
+    @DisplayName("createTopicWithImages сохраняет вопрос-двойник (twin) и связывает его с прототипом")
+    void savesTwinQuestionLinkedToPrototype() {
+        Course course = new Course();
+        course.setId(1L);
+        Section section = new Section();
+        section.setId(2L);
+        section.setCourse(course);
+
+        QuestionTwinImportDto twinDto = new QuestionTwinImportDto();
+        twinDto.setText("Парафраз вопроса 1");
+        twinDto.setExplanation("Пояснение двойника");
+        twinDto.setOptions(List.of("Вариант А", "Вариант Б"));
+        twinDto.setCorrectIndex(1);
+
+        QuestionImportDto q = new QuestionImportDto();
+        q.setText("Вопрос 1");
+        q.setExplanation("Пояснение 1");
+        q.setOptions(List.of("1", "2"));
+        q.setCorrectIndex(0);
+        q.setTwin(twinDto);
+
+        BlockImportDto block = new BlockImportDto();
+        block.setText("Блок 1");
+        block.setQuestions(List.of(q));
+
+        TopicImportDto topic = new TopicImportDto();
+        topic.setTitle("Тема с twin");
+        topic.setBlocks(List.of(block));
+
+        when(topicRepository.save(any(Topic.class))).thenAnswer(inv -> {
+            Topic t = inv.getArgument(0);
+            t.setId(3L);
+            return t;
+        });
+        when(blockRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+        when(questionRepository.saveAll(anyList())).thenAnswer(inv -> {
+            List<Question> list = inv.getArgument(0);
+            for (long i = 0; i < list.size(); i++) {
+                if (list.get((int) i).getId() == null) list.get((int) i).setId(100L + i);
+            }
+            return list;
+        });
+
+        service.createTopicWithImages(topic, section, 0, null);
+
+        verify(questionRepository, times(2)).saveAll(anyList());
+        verify(answerOptionRepository).saveAll(argThat((Iterable<AnswerOption> opts) -> {
+            List<AnswerOption> list = (List<AnswerOption>) opts;
+            return list.size() == 4;
+        }));
+    }
 }

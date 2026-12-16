@@ -52,4 +52,11 @@ public class Question {
 
     @OneToMany(mappedBy = ENTITY_QUESTION, cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private List<AnswerOption> answerOptions = new ArrayList<>();
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "prototype_question_id")
+    private Question prototypeQuestion;
+
+    @OneToOne(mappedBy = "prototypeQuestion", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    private Question twin;
 }

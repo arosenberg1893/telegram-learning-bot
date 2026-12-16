@@ -957,6 +957,7 @@ export function CoursesTab({
         syncHash(`#topic/${view.topic.id}/block/${nextBlockIdx + 1}`);
       }
       setInspectCompletedQuestions(false);
+      setTheoryRevealed(false);
       setView((prev) =>
         prev.kind === 'topic'
           ? { ...prev, blockIdx: nextBlockIdx, questionIdx: 0, blockCompleted: false }
@@ -1184,6 +1185,7 @@ export function CoursesTab({
         onNotify(`Материал изучен! Переход к Блоку ${nextBlockIdx + 1}`);
         syncHash(`#topic/${topicId}/block/${nextBlockIdx + 1}`);
         setInspectCompletedQuestions(false);
+        setTheoryRevealed(false);
         setView((prev) =>
           prev.kind === 'topic' ? { ...prev, blockIdx: nextBlockIdx, questionIdx: 0, blockCompleted: false } : prev
         );

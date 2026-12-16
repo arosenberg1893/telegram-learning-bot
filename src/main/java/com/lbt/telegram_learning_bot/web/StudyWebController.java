@@ -54,13 +54,18 @@ public class StudyWebController {
                 .orElse(null);
 
         boolean correct = Boolean.TRUE.equals(chosen.getIsCorrect());
-        navigationService.recordStudyAction(userId, question.getBlock().getTopic().getId());
-        navigationService.saveAnswerProgress(userId, question.getId(), correct, req.learningMode());
+
+        Question canonicalQuestion = question.getPrototypeQuestion() != null
+                ? question.getPrototypeQuestion()
+                : question;
+
+        navigationService.recordStudyAction(userId, canonicalQuestion.getBlock().getTopic().getId());
+        navigationService.saveAnswerProgress(userId, canonicalQuestion.getId(), correct, req.learningMode());
 
         if (correct) {
-            navigationService.clearMistake(userId, question.getId());
+            navigationService.clearMistake(userId, canonicalQuestion.getId());
         } else {
-            navigationService.recordMistake(userId, question.getId());
+            navigationService.recordMistake(userId, canonicalQuestion.getId());
         }
 
         UserSettings settings = userSettingsService.getSettings(userId);

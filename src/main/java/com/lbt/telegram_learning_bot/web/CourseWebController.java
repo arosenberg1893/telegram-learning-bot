@@ -36,6 +36,7 @@ public class CourseWebController {
     private final TopicRepository topicRepository;
     private final BlockImageRepository blockImageRepository;
     private final QuestionImageRepository questionImageRepository;
+    private final QuestionRepository questionRepository;
     private final MaterialPdfGenerator materialPdfGenerator;
     private final PdfExportService pdfExportService;
 
@@ -470,6 +471,37 @@ public class CourseWebController {
                 : "";
         Long sectionId = (topic != null && topic.getSection() != null) ? topic.getSection().getId() : null;
         String sectionTitle = (topic != null && topic.getSection() != null) ? topic.getSection().getTitle() : "";
+
+        QuestionTwinDto twinDto = null;
+        Question twin = q.getTwin();
+        if (twin == null && q.getId() != null) {
+            twin = questionRepository.findByPrototypeQuestionId(q.getId()).orElse(null);
+        }
+        if (twin != null) {
+            List<AnswerOption> twinOpts = new ArrayList<>(navigationService.getAnswerOptionsForQuestion(twin.getId()));
+            if (shuffle) {
+                Collections.shuffle(twinOpts);
+            }
+            Long correctTwinOptId = twinOpts.stream()
+                    .filter(o -> Boolean.TRUE.equals(o.getIsCorrect()))
+                    .map(AnswerOption::getId)
+                    .findFirst()
+                    .orElse(null);
+            List<AnswerOptionDto> twinOptDtos = twinOpts.stream()
+                    .map(o -> new AnswerOptionDto(o.getId(), o.getText(), o.getOrderIndex()))
+                    .toList();
+            twinDto = new QuestionTwinDto(
+                    twin.getId(),
+                    q.getId(),
+                    twin.getText(),
+                    twinOptDtos,
+                    correctTwinOptId,
+                    twin.getExplanation()
+            );
+        }
+
+        Long protoId = q.getPrototypeQuestion() != null ? q.getPrototypeQuestion().getId() : null;
+
         return new QuestionDto(
                 q.getId(),
                 block.getId(),
@@ -482,7 +514,9 @@ public class CourseWebController {
                 courseTitle,
                 q.getText(),
                 imgs,
-                optionDtos
+                optionDtos,
+                protoId,
+                twinDto
         );
     }
 

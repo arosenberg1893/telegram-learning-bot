@@ -12,4 +12,5 @@ public class QuestionImportDto {
     private List<String> options; // варианты ответа
     private int correctIndex; // индекс правильного ответа (0-based)
     private String explanation; // пояснение
+    private QuestionTwinImportDto twin; // опциональный вопрос-двойник (парафраз для тестов)
 }
