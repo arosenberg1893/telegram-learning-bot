@@ -41,10 +41,12 @@ import {
   getComboCheerMessage,
   isBlockPassed,
   loadActiveRecallMode,
+  loadStudyCombo,
   loadUserBookmarks,
   recordAnswerStreakActivity,
   recordSrsAttempt,
   saveActiveRecallMode,
+  saveStudyCombo,
   selectFollowUpQuestions,
   shuffleArray,
   toggleUserBookmark,
@@ -282,7 +284,14 @@ export function CoursesTab({
     }
   });
   const [adminStrictPromptCourse, setAdminStrictPromptCourse] = useState<CourseDetail | null>(null);
-  const [blockCombo, setBlockCombo] = useState(0);
+  const [blockCombo, setBlockCombo] = useState<number>(() => loadStudyCombo(userId));
+  const updateBlockCombo = useCallback(
+    (next: number) => {
+      setBlockCombo(next);
+      saveStudyCombo(userId, next);
+    },
+    [userId]
+  );
   const [activeRecallMode, setActiveRecallMode] = useState<boolean>(() => loadActiveRecallMode(userId));
   const [theoryRevealed, setTheoryRevealed] = useState(false);
   const [retryModeByQId, setRetryModeByQId] = useState<Record<number, boolean>>({});
@@ -999,7 +1008,7 @@ export function CoursesTab({
     });
     setInspectCompletedQuestions(false);
     setDrillOnlyQIds(null);
-    setBlockCombo(0);
+    updateBlockCombo(0);
     setView((prev) => (prev.kind === 'topic' ? { ...prev, questionIdx: 0, blockCompleted: false } : prev));
   };
 
@@ -1040,7 +1049,7 @@ export function CoursesTab({
     });
     setInspectCompletedQuestions(false);
     setDrillOnlyQIds(missedQuestions.map((q) => q.id));
-    setBlockCombo(0);
+    updateBlockCombo(0);
     setView((prev) =>
       prev.kind === 'topic' ? { ...prev, questionIdx: missedIndices[0], blockCompleted: false } : prev
     );
@@ -1079,7 +1088,7 @@ export function CoursesTab({
       }
       const goalJustReached = streakAfter.todayAnswers === streakAfter.dailyGoal;
       const nextCombo = res.correct ? blockCombo + 1 : 0;
-      setBlockCombo(nextCombo);
+      updateBlockCombo(nextCombo);
       let cheer = res.correct ? getComboCheerMessage(nextCombo) : null;
       if (res.correct && goalJustReached && !cheer) {
         cheer = '🎯 Цель дня выполнена! Отличный ритм!';
@@ -1433,7 +1442,6 @@ export function CoursesTab({
       setInspectCompletedQuestions(false);
       setTheoryRevealed(false);
       setDrillOnlyQIds(null);
-      setBlockCombo(0);
       setView({ kind: 'topic', topic, blockIdx: nextBlockIdx, questionIdx: 0, blockCompleted: false });
       if (scrollToTopOnBlock) {
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1595,7 +1603,7 @@ export function CoursesTab({
           <div className="lbt-card text-sm text-[#8b94a8]">В этой теме пока нет учебных блоков.</div>
         ) : (
           <div className="lbt-card space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#2a3040]">
               <div className="lbt-card-title mb-0">
                 <NeonIcon name="file-text" color="cyan" size={14} />
                 <span>Блок {blockIdx + 1} из {topic.blocks.length}</span>

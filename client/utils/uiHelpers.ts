@@ -1068,5 +1068,30 @@ export function resolvePrototypeQuestion(
   return question;
 }
 
+export function loadStudyCombo(userId: number | string | undefined): number {
+  if (typeof window === 'undefined' || !window.sessionStorage || userId == null) return 0;
+  try {
+    const raw = window.sessionStorage.getItem(`lbt_study_combo_${userId}`);
+    const parsed = raw ? Number(raw) : 0;
+    return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function saveStudyCombo(userId: number | string | undefined, combo: number): void {
+  if (typeof window === 'undefined' || !window.sessionStorage || userId == null) return;
+  try {
+    const safe = Math.max(0, Math.floor(combo));
+    if (safe === 0) {
+      window.sessionStorage.removeItem(`lbt_study_combo_${userId}`);
+    } else {
+      window.sessionStorage.setItem(`lbt_study_combo_${userId}`, String(safe));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 
 
