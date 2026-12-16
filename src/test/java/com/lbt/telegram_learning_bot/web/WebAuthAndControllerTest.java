@@ -178,7 +178,7 @@ class WebAuthAndControllerTest {
     void imagePathTraversalRejected() throws Exception {
         CourseWebController controller = new CourseWebController(
                 navigationService, userSettingsService, courseRepository, sectionRepository,
-                topicRepository, blockImageRepository, questionImageRepository,
+                topicRepository, blockImageRepository, questionImageRepository, questionRepository,
                 materialPdfGenerator, pdfExportService
         );
         ReflectionTestUtils.setField(controller, "imagesBasePath", tempDir.toString());
@@ -372,7 +372,7 @@ class WebAuthAndControllerTest {
     void resumeStudyLocatesNextUnansweredQuestion() {
         CourseWebController controller = new CourseWebController(
                 navigationService, userSettingsService, courseRepository, sectionRepository,
-                topicRepository, blockImageRepository, questionImageRepository,
+                topicRepository, blockImageRepository, questionImageRepository, questionRepository,
                 materialPdfGenerator, pdfExportService
         );
 

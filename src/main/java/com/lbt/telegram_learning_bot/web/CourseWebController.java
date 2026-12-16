@@ -6,6 +6,7 @@ import com.lbt.telegram_learning_bot.service.*;
 import com.lbt.telegram_learning_bot.web.dto.WebDtos.*;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -26,7 +27,6 @@ import static com.lbt.telegram_learning_bot.util.Constants.*;
 
 @RestController
 @RequestMapping("/api")
-@RequiredArgsConstructor
 public class CourseWebController {
 
     private final NavigationService navigationService;
@@ -39,6 +39,46 @@ public class CourseWebController {
     private final QuestionRepository questionRepository;
     private final MaterialPdfGenerator materialPdfGenerator;
     private final PdfExportService pdfExportService;
+
+    @Autowired
+    public CourseWebController(
+            NavigationService navigationService,
+            UserSettingsService userSettingsService,
+            CourseRepository courseRepository,
+            SectionRepository sectionRepository,
+            TopicRepository topicRepository,
+            BlockImageRepository blockImageRepository,
+            QuestionImageRepository questionImageRepository,
+            QuestionRepository questionRepository,
+            MaterialPdfGenerator materialPdfGenerator,
+            PdfExportService pdfExportService
+    ) {
+        this.navigationService = navigationService;
+        this.userSettingsService = userSettingsService;
+        this.courseRepository = courseRepository;
+        this.sectionRepository = sectionRepository;
+        this.topicRepository = topicRepository;
+        this.blockImageRepository = blockImageRepository;
+        this.questionImageRepository = questionImageRepository;
+        this.questionRepository = questionRepository;
+        this.materialPdfGenerator = materialPdfGenerator;
+        this.pdfExportService = pdfExportService;
+    }
+
+    public CourseWebController(
+            NavigationService navigationService,
+            UserSettingsService userSettingsService,
+            CourseRepository courseRepository,
+            SectionRepository sectionRepository,
+            TopicRepository topicRepository,
+            BlockImageRepository blockImageRepository,
+            QuestionImageRepository questionImageRepository,
+            MaterialPdfGenerator materialPdfGenerator,
+            PdfExportService pdfExportService
+    ) {
+        this(navigationService, userSettingsService, courseRepository, sectionRepository, topicRepository,
+                blockImageRepository, questionImageRepository, null, materialPdfGenerator, pdfExportService);
+    }
 
     @Value("${course.images.storage.path:./course_images}")
     private String imagesBasePath;
