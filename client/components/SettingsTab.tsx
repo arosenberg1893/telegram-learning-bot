@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { PREVIEW_SETTINGS } from '../previewData';
 import type { AuthSession, LinkStatus, UserSettingsData } from '../types';
+import { loadUserStreak, setUserDailyGoal } from '../utils/uiHelpers';
 import { NeonIcon } from './NeonIcon';
 
 interface SettingsTabProps {
@@ -27,6 +28,7 @@ export function SettingsTab({
   const [claimCode, setClaimCode] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [dailyGoal, setDailyGoal] = useState<number>(() => loadUserStreak(session.userId).dailyGoal);
 
   useEffect(() => {
     if (previewMode) return;
@@ -246,6 +248,38 @@ export function SettingsTab({
             onMouseUp={() => saveSettings(settings)}
             onTouchEnd={() => saveSettings(settings)}
           />
+        </div>
+
+        <div className="svc-card space-y-2.5">
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-[#e8ecf3] font-medium flex items-center gap-1.5">
+              <NeonIcon name="flame" color="amber" size={14} />
+              Ежедневная цель (ответов в день)
+            </span>
+            <span className="font-mono text-[#fbbf24] font-bold tabular-nums">{dailyGoal}</span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {[5, 10, 15, 20, 30].map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                className={`lbt-btn text-xs min-h-[32px] py-1 px-3 tabular-nums ${
+                  dailyGoal === preset ? 'sel' : ''
+                }`}
+                onClick={() => {
+                  const updated = setUserDailyGoal(session.userId, preset);
+                  setDailyGoal(updated.dailyGoal);
+                  onProgressChanged?.();
+                  onNotify(`Цель дня обновлена: ${updated.dailyGoal} ответов`);
+                }}
+              >
+                {preset} отв.
+              </button>
+            ))}
+          </div>
+          <p className="text-[11px] text-[#8b94a8]">
+            Рекомендуемый ритм потока: 10–15 осмысленных ответов каждый день для сохранения серии.
+          </p>
         </div>
 
         {saving && <div className="text-xs text-[#8b94a8]">Сохранение...</div>}

@@ -108,6 +108,15 @@ export interface AnswerOption {
   orderIndex: number;
 }
 
+export interface QuestionTwinVariant {
+  id: number;
+  prototypeQuestionId: number;
+  text: string;
+  options: AnswerOption[];
+  correctOptionId?: number;
+  explanation?: string | null;
+}
+
 export interface QuestionItem {
   id: number;
   blockId: number;
@@ -121,6 +130,8 @@ export interface QuestionItem {
   text: string;
   images: ImageItem[];
   options: AnswerOption[];
+  prototypeQuestionId?: number | null;
+  twin?: QuestionTwinVariant | null;
 }
 
 export interface BlockItem {

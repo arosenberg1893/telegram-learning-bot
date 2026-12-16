@@ -2,6 +2,13 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { PREVIEW_ANSWERS } from '../previewData';
 import type { AnswerSubmitResponse, QuestionItem } from '../types';
+import {
+  getComboCheerMessage,
+  groupMistakesByTopic,
+  recordAnswerStreakActivity,
+  recordSrsAttempt,
+  resolvePrototypeQuestion,
+} from '../utils/uiHelpers';
 import { RichContent, ZoomableImage } from './ContentFormatting';
 import { NeonIcon, type NeonIconName } from './NeonIcon';
 
@@ -32,6 +39,7 @@ interface TestRunnerProps {
   autoNextOnCorrect?: boolean;
   testType?: 'TOPIC' | 'SECTION' | 'COURSE';
   testId?: number;
+  userId?: number;
   previewMode: boolean;
   nextActions?: TestAction[];
   onFetchFollowUps?: (wrongQ: QuestionItem, excludeIds: number[]) => Promise<QuestionItem[]>;
@@ -41,10 +49,15 @@ interface TestRunnerProps {
     rollbackType: 'TOPIC' | 'SECTION';
     rollbackId: number;
   }) => Promise<void> | void;
+  onOpenTopic?: (topicId: number) => void;
   onCompleted?: (correct: number, wrong: number, meta?: { passed: boolean; failedEarly: boolean }) => void;
   onExit: () => void;
   onNotify: (msg: string) => void;
   onMistakeResolved?: (questionId: number) => void;
+  prototypeMap?: Record<number, QuestionItem>;
+  twinAnswers?: Record<number, { correctOptionId: number; explanation: string }>;
+  twinCount?: number;
+  onMistakeRecorded?: (prototypeQuestion: QuestionItem) => void;
 }
 
 export function TestRunner({
@@ -54,14 +67,20 @@ export function TestRunner({
   autoNextOnCorrect = true,
   testType,
   testId,
+  userId,
   previewMode,
   nextActions,
   onFetchFollowUps,
   onEarlyFailRollback,
+  onOpenTopic,
   onCompleted,
   onExit,
   onNotify,
   onMistakeResolved,
+  prototypeMap,
+  twinAnswers,
+  twinCount = 0,
+  onMistakeRecorded,
 }: TestRunnerProps) {
   const [activeQuestions, setActiveQuestions] = useState<QuestionItem[]>(questions);
   const [practiceOnly, setPracticeOnly] = useState(false);
@@ -70,6 +89,7 @@ export function TestRunner({
   const [feedback, setFeedback] = useState<AnswerSubmitResponse | null>(null);
   const [correctCount, setCorrectCount] = useState(0);
   const [wrongCount, setWrongCount] = useState(0);
+  const [comboCount, setComboCount] = useState(0);
   const [wrongAttempts, setWrongAttempts] = useState<WrongAttempt[]>([]);
   const [questionResults, setQuestionResults] = useState<('correct' | 'wrong' | null)[]>(() =>
     questions.map(() => null)
@@ -81,6 +101,9 @@ export function TestRunner({
   const [finished, setFinished] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
+  const [secondTryActive, setSecondTryActive] = useState(false);
+  const [secondTryOptionId, setSecondTryOptionId] = useState<number | null>(null);
+  const [answerRevealed, setAnswerRevealed] = useState(false);
 
   useEffect(() => {
     setActiveQuestions(questions);
@@ -98,6 +121,9 @@ export function TestRunner({
     setFollowUpBanner(null);
     setFinished(false);
     setConfirmExit(false);
+    setSecondTryActive(false);
+    setSecondTryOptionId(null);
+    setAnswerRevealed(false);
   }, [questions]);
 
   const effectiveLearningMode = practiceOnly ? true : learningMode;
@@ -112,6 +138,9 @@ export function TestRunner({
         setIdx((i) => i + 1);
         setSelectedOptionId(null);
         setFeedback(null);
+        setSecondTryActive(false);
+        setSecondTryOptionId(null);
+        setAnswerRevealed(false);
         return;
       }
 
@@ -145,7 +174,9 @@ export function TestRunner({
       try {
         let res: AnswerSubmitResponse;
         if (previewMode) {
-          const expected = PREVIEW_ANSWERS[current.id];
+          const expected =
+            (current.prototypeQuestionId ? twinAnswers?.[current.id] : undefined) ??
+            PREVIEW_ANSWERS[current.id];
           const correct = expected ? expected.correctOptionId === optionId : optionId === current.options[0]?.id;
           res = {
             correct,
@@ -164,11 +195,31 @@ export function TestRunner({
           return next;
         });
 
+        const canonicalQuestion = resolvePrototypeQuestion(current, prototypeMap);
+        const streakAfter = recordAnswerStreakActivity(userId);
+        recordSrsAttempt(userId, canonicalQuestion, res.correct);
+        const goalJustReached = streakAfter.todayAnswers === streakAfter.dailyGoal;
+
+        let cheer: string | null = null;
         if (res.correct) {
           setCorrectCount(nextCorrect);
-          onMistakeResolved?.(current.id);
+          const nextCombo = comboCount + 1;
+          setComboCount(nextCombo);
+          cheer = getComboCheerMessage(nextCombo);
+          if (goalJustReached && !cheer) {
+            cheer = '🎯 Цель дня выполнена! Отличный ритм!';
+          }
+          if (cheer && !autoNextOnCorrect) {
+            onNotify(cheer);
+          }
+          onMistakeResolved?.(canonicalQuestion.id);
         } else {
           setWrongCount(nextWrong);
+          setComboCount(0);
+          setSecondTryActive(false);
+          setSecondTryOptionId(null);
+          setAnswerRevealed(effectiveLearningMode);
+          onMistakeRecorded?.(canonicalQuestion);
           const chosenText = current.options.find((o) => o.id === optionId)?.text ?? '';
           const correctText = current.options.find((o) => o.id === res.correctOptionId)?.text ?? '';
           setWrongAttempts((prev) => [
@@ -249,7 +300,7 @@ export function TestRunner({
         }
 
         if (res.correct && autoNextOnCorrect) {
-          onNotify('Верно!');
+          onNotify(cheer ?? 'Верно!');
           await advanceOrFinish(nextCorrect, nextWrong);
           return;
         }
@@ -274,9 +325,14 @@ export function TestRunner({
       activeQuestions,
       correctCount,
       wrongCount,
+      comboCount,
       idx,
       autoNextOnCorrect,
+      userId,
+      prototypeMap,
+      twinAnswers,
       onMistakeResolved,
+      onMistakeRecorded,
       onFetchFollowUps,
       onEarlyFailRollback,
       onNotify,
@@ -334,6 +390,7 @@ export function TestRunner({
     const pct = total > 0 ? Math.round((correctCount / total) * 100) : 0;
     const passed = !failedEarly && pct >= 50;
     const tone = failedEarly ? 'red' : pct === 100 ? 'green' : pct >= 50 ? 'amber' : 'red';
+    const remediations = groupMistakesByTopic(wrongAttempts.map((w) => w.question));
     const restartFull = () => {
       setActiveQuestions(questions);
       setPracticeOnly(false);
@@ -342,6 +399,7 @@ export function TestRunner({
       setFeedback(null);
       setCorrectCount(0);
       setWrongCount(0);
+      setComboCount(0);
       setWrongAttempts([]);
       setQuestionResults(questions.map(() => null));
       setErrorsByScope({});
@@ -351,7 +409,15 @@ export function TestRunner({
       setFinished(false);
     };
     const startMistakesPractice = () => {
-      const missedQuestions = wrongAttempts.map((w) => w.question);
+      const seenIds = new Set<number>();
+      const missedQuestions: QuestionItem[] = [];
+      for (const w of wrongAttempts) {
+        const proto = resolvePrototypeQuestion(w.question, prototypeMap);
+        if (!seenIds.has(proto.id)) {
+          seenIds.add(proto.id);
+          missedQuestions.push(proto);
+        }
+      }
       if (missedQuestions.length === 0) return;
       setActiveQuestions(missedQuestions);
       setPracticeOnly(true);
@@ -360,6 +426,7 @@ export function TestRunner({
       setFeedback(null);
       setCorrectCount(0);
       setWrongCount(0);
+      setComboCount(0);
       setWrongAttempts([]);
       setQuestionResults(missedQuestions.map(() => null));
       setErrorsByScope({});
@@ -404,6 +471,27 @@ export function TestRunner({
               <div className="text-xs text-[#8b94a8] mt-1">Результат</div>
             </div>
           </div>
+          {!passed && !failedEarly && total > 0 && (
+            <div className="mb-4 p-3 rounded-xl border border-[#f59e0b]/35 bg-[#f59e0b]/10 text-xs text-[#fde68a] flex items-start gap-2">
+              <NeonIcon name="zap" color="amber" size={15} className="shrink-0 mt-0.5" />
+              <div>
+                До прохождения порога 50% не хватило всего{' '}
+                <span className="font-bold text-[#fbbf24]">
+                  {Math.max(1, Math.ceil(total * 0.5) - correctCount)} верн. отв.
+                </span>{' '}
+                Ошибки — это точка роста: отработайте их прямо сейчас и попробуйте снова.
+              </div>
+            </div>
+          )}
+          {twinCount > 0 && !practiceOnly && (
+            <div className="mb-3 px-3 py-2 rounded-lg border border-[#a855f7]/35 bg-[#a855f7]/10 text-[11px] text-[#e9d5ff] flex items-center gap-2">
+              <NeonIcon name="zap" color="purple" size={14} className="shrink-0" />
+              <span>
+                В тесте использовано перефразированных вопросов-двойников: <strong>{twinCount}</strong>. Ошибочные
+                вопросы добавлены в «Мои ошибки» в их классической формулировке.
+              </span>
+            </div>
+          )}
           <div className="flex flex-wrap gap-2">
             {wrongAttempts.length > 0 && (
               <button type="button" className="lbt-btn warn text-xs" onClick={startMistakesPractice}>
@@ -440,6 +528,47 @@ export function TestRunner({
             </button>
           </div>
         </div>
+
+        {remediations.length > 0 && (
+          <div className="lbt-card border-[#ef4444]/35 bg-[#141822] space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-bold text-[#fca5a5]">
+                <NeonIcon name="alert" color="red" size={16} />
+                <span>Диагностика пробелов и план повторения</span>
+              </div>
+              <span className="text-[11px] text-[#8b94a8]">План подготовки</span>
+            </div>
+            <p className="text-xs text-[#cbd5e1] leading-relaxed">
+              Чтобы успешно сдать тест, рекомендуется повторить следующие темы перед повторной попыткой:
+            </p>
+            <div className="space-y-2">
+              {remediations.map((rem, i) => (
+                <div
+                  key={i}
+                  className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-[#0d0f14]/80 border border-[#2a3040]"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-semibold text-[#e8ecf3] truncate">{rem.topicTitle}</div>
+                    <div className="text-[11px] text-[#fca5a5] tabular-nums font-medium">
+                      Ошибок: {rem.mistakeCount}
+                      {rem.sectionTitle ? ` · Раздел: ${rem.sectionTitle}` : ''}
+                    </div>
+                  </div>
+                  {onOpenTopic && rem.topicId && (
+                    <button
+                      type="button"
+                      className="lbt-btn primary text-xs py-1 px-2.5 shrink-0"
+                      onClick={() => onOpenTopic(rem.topicId!)}
+                    >
+                      <NeonIcon name="book" color="cyan" size={13} />
+                      Повторить тему →
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {wrongAttempts.length > 0 && (
           <div className="lbt-card space-y-3">
@@ -499,9 +628,17 @@ export function TestRunner({
                 ? `${title} · Самопроверка (не засчитан)`
                 : title}
           </div>
-          <div className="text-xs text-[#5f6879] mt-0.5 tabular-nums">
-            Вопрос {idx + 1} из {activeQuestions.length}
-            {current.topicTitle ? ` · ${current.topicTitle}` : ''}
+          <div className="text-xs text-[#5f6879] mt-0.5 tabular-nums flex flex-wrap items-center gap-2">
+            <span>
+              Вопрос {idx + 1} из {activeQuestions.length}
+              {current.topicTitle ? ` · ${current.topicTitle}` : ''}
+            </span>
+            {comboCount >= 2 && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#f59e0b]/15 text-[#fde68a] border border-[#f59e0b]/35">
+                <NeonIcon name="flame" color="orange" size={12} />
+                {comboCount} подряд!
+              </span>
+            )}
           </div>
         </div>
         {!confirmExit ? (
@@ -602,22 +739,46 @@ export function TestRunner({
       <div className="space-y-2">
         {current.options.map((opt, optIdx) => {
           const isChosen = selectedOptionId === opt.id;
-          const isCorrect = feedback?.correctOptionId === opt.id;
+          const isSecondChosen = secondTryOptionId === opt.id;
+          const secondTrySolved = Boolean(
+            feedback && !feedback.correct && feedback.correctOptionId != null && secondTryOptionId === feedback.correctOptionId
+          );
+          const canRevealCorrect = Boolean(
+            feedback && (feedback.correct || effectiveLearningMode || answerRevealed || secondTrySolved)
+          );
+          const isCorrect = canRevealCorrect && feedback?.correctOptionId === opt.id;
+          const canClickSecondTry = Boolean(
+            secondTryActive && !secondTrySolved && !isChosen && !isSecondChosen && !submitting
+          );
+
           let cls = 'lbt-btn option-btn w-full py-2.5';
           if (feedback) {
             if (isCorrect) cls = 'lbt-btn option-btn on w-full py-2.5';
-            else if (isChosen && !feedback.correct)
+            else if ((isChosen && !feedback.correct) || (isSecondChosen && opt.id !== feedback.correctOptionId))
               cls = 'lbt-btn option-btn warn w-full py-2.5';
           }
           return (
             <button
               key={opt.id}
               type="button"
-              disabled={Boolean(feedback) || submitting}
+              disabled={(Boolean(feedback) && !canClickSecondTry) || submitting}
               className={cls}
-              onClick={() => handleAnswer(opt.id)}
+              onClick={() => {
+                if (canClickSecondTry) {
+                  setSecondTryOptionId(opt.id);
+                  if (opt.id === feedback?.correctOptionId) {
+                    setAnswerRevealed(true);
+                    setSecondTryActive(false);
+                  }
+                } else {
+                  void handleAnswer(opt.id);
+                }
+              }}
             >
-              <span className="font-mono text-[11px] text-[#8b94a8] min-w-[18px] text-center tabular-nums shrink-0">
+              <span className="hidden sm:inline-flex items-center justify-center font-mono text-[10px] font-semibold text-[#8b94a8] bg-[#121620] border border-[#2a3040] rounded px-1.5 py-0.5 shrink-0 shadow-inner">
+                {optIdx + 1}
+              </span>
+              <span className="sm:hidden font-mono text-[11px] text-[#8b94a8] min-w-[16px] text-center tabular-nums shrink-0">
                 {optIdx + 1}.
               </span>
               <NeonIcon
@@ -625,12 +786,20 @@ export function TestRunner({
                   feedback
                     ? isCorrect
                       ? 'check-circle'
-                      : isChosen
+                      : (isChosen && !feedback.correct) || (isSecondChosen && opt.id !== feedback.correctOptionId)
                         ? 'x-circle'
                         : 'chevron-right'
                     : 'chevron-right'
                 }
-                color={feedback ? (isCorrect ? 'green' : isChosen ? 'red' : 'muted') : 'cyan'}
+                color={
+                  feedback
+                    ? isCorrect
+                      ? 'green'
+                      : (isChosen && !feedback.correct) || (isSecondChosen && opt.id !== feedback.correctOptionId)
+                        ? 'red'
+                        : 'muted'
+                    : 'cyan'
+                }
                 size={15}
               />
               <span className="whitespace-pre-wrap">{opt.text}</span>
@@ -641,36 +810,88 @@ export function TestRunner({
 
       {!feedback && current.options.length > 0 && (
         <div className="hidden sm:block text-[11px] text-[#5f6879] mt-2">
-          Подсказка: нажмите клавишу 1–{Math.min(9, current.options.length)} для выбора ответа
+          Подсказка: клавиши 1–{Math.min(9, current.options.length)} для выбора ответа, Enter для перехода
         </div>
       )}
 
-      {feedback && (
-        <div
-          className={`mt-4 p-3.5 rounded-xl border text-xs leading-relaxed ${
-            feedback.correct
-              ? 'border-[#22c55e]/40 bg-[#22c55e]/10 text-[#bbf7d0]'
-              : 'border-[#ef4444]/40 bg-[#ef4444]/10 text-[#fecaca]'
-          }`}
-        >
-          <div className="font-bold text-sm mb-1 flex items-center gap-2">
-            <NeonIcon name={feedback.correct ? 'check-circle' : 'x-circle'} color={feedback.correct ? 'green' : 'red'} size={16} />
-            {feedback.correct ? 'Верно!' : 'Неверно'}
-          </div>
-          {feedback.explanation && (
-            <div className="text-[#e8ecf3]/90">
-              <RichContent text={feedback.explanation} />
+      {feedback && (() => {
+        const secondTrySolved = Boolean(
+          !feedback.correct && feedback.correctOptionId != null && secondTryOptionId === feedback.correctOptionId
+        );
+        const showExplanation = Boolean(feedback.correct || effectiveLearningMode || answerRevealed || secondTrySolved);
+        return (
+          <div
+            className={`mt-4 p-3.5 rounded-xl border text-xs leading-relaxed ${
+              feedback.correct
+                ? 'border-[#22c55e]/40 bg-[#22c55e]/10 text-[#bbf7d0]'
+                : secondTrySolved
+                  ? 'border-[#f59e0b]/40 bg-[#f59e0b]/10 text-[#fde68a]'
+                  : 'border-[#ef4444]/40 bg-[#ef4444]/10 text-[#fecaca]'
+            }`}
+          >
+            <div className="font-bold text-sm mb-1 flex items-center gap-2">
+              <NeonIcon
+                name={feedback.correct || secondTrySolved ? 'check-circle' : 'x-circle'}
+                color={feedback.correct ? 'green' : secondTrySolved ? 'amber' : 'red'}
+                size={16}
+              />
+              {feedback.correct
+                ? 'Верно!'
+                : secondTrySolved
+                  ? 'Найдено со 2-й попытки (в зачёт теста не идёт)'
+                  : secondTryActive
+                    ? 'Выберите правильный вариант выше (без зачёта)'
+                    : 'Неверно'}
             </div>
-          )}
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <button type="button" className="lbt-btn primary text-xs" onClick={handleNext}>
-              <NeonIcon name="chevron-right" color="cyan" size={14} />
-              {idx + 1 < activeQuestions.length ? 'Следующий вопрос' : 'Завершить тест'}
-            </button>
-            <span className="hidden sm:inline text-[11px] text-[#8b94a8]">Enter или →</span>
+            {secondTryActive && secondTryOptionId != null && !secondTrySolved && (
+              <div className="text-[#fca5a5] mb-2">И этот вариант неверный — попробуйте ещё раз или посмотрите ответ.</div>
+            )}
+            {showExplanation && feedback.explanation && (
+              <div className="text-[#e8ecf3]/90">
+                <RichContent text={feedback.explanation} />
+              </div>
+            )}
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {!feedback.correct &&
+                !effectiveLearningMode &&
+                feedback.correctOptionId != null &&
+                !secondTrySolved &&
+                !answerRevealed && (
+                  <>
+                    {!secondTryActive && (
+                      <button
+                        type="button"
+                        className="lbt-btn text-xs"
+                        onClick={() => {
+                          setSecondTryActive(true);
+                          setSecondTryOptionId(null);
+                        }}
+                      >
+                        <NeonIcon name="refresh" color="amber" size={14} />
+                        Вторая попытка (без зачёта)
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="lbt-btn text-xs"
+                      onClick={() => {
+                        setAnswerRevealed(true);
+                        setSecondTryActive(false);
+                      }}
+                    >
+                      Показать ответ
+                    </button>
+                  </>
+                )}
+              <button type="button" className="lbt-btn primary text-xs" onClick={handleNext}>
+                <NeonIcon name="chevron-right" color="cyan" size={14} />
+                {idx + 1 < activeQuestions.length ? 'Следующий вопрос' : 'Завершить тест'}
+              </button>
+              <span className="hidden sm:inline text-[11px] text-[#8b94a8]">Enter или →</span>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {earlyFailModalOpen && failedEarly && (
         <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Тест не засчитан">
@@ -687,6 +908,19 @@ export function TestRunner({
               Вы можете выйти прямо сейчас или продолжить до конца для самопроверки — ошибки сохранятся в «Моих ошибках», но тест останется незасчитанным.
             </p>
             <div className="flex flex-wrap justify-end gap-2 pt-1">
+              {onOpenTopic && failedEarly.rollbackType === 'TOPIC' && (
+                <button
+                  type="button"
+                  className="lbt-btn text-xs"
+                  onClick={() => {
+                    setEarlyFailModalOpen(false);
+                    onOpenTopic(failedEarly.rollbackId);
+                  }}
+                >
+                  <NeonIcon name="book" color="cyan" size={13} />
+                  Повторить тему «{failedEarly.scopeLabel}»
+                </button>
+              )}
               <button
                 type="button"
                 className="lbt-btn warn text-xs"

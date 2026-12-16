@@ -2,12 +2,20 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../api';
 import { PREVIEW_MISTAKES } from '../previewData';
 import type { QuestionItem } from '../types';
+import {
+  formatSrsIntervalLabel,
+  getDueSrsCards,
+  loadUserSrsMap,
+  seedSrsFromMistakes,
+  type SrsCard,
+} from '../utils/uiHelpers';
 import { RichContent } from './ContentFormatting';
 import { NeonIcon } from './NeonIcon';
 import { TestRunner } from './TestRunner';
 
 interface MistakesTabProps {
   previewMode: boolean;
+  userId?: number;
   autoNextOnCorrect?: boolean;
   onOpenTopic?: (topicId: number, blockIndex?: number) => void;
   onNotify: (msg: string) => void;
@@ -24,12 +32,14 @@ interface MistakeGroup {
 
 export function MistakesTab({
   previewMode,
+  userId,
   autoNextOnCorrect = true,
   onOpenTopic,
   onNotify,
   onProgressChanged,
 }: MistakesTabProps) {
   const [mistakes, setMistakes] = useState<QuestionItem[]>([]);
+  const [srsMap, setSrsMap] = useState<Record<number, SrsCard>>(() => loadUserSrsMap(userId));
   const [practiceQuestions, setPracticeQuestions] = useState<QuestionItem[]>([]);
   const [practiceTitle, setPracticeTitle] = useState('Работа над ошибками');
   const [loading, setLoading] = useState(true);
@@ -40,6 +50,8 @@ export function MistakesTab({
     try {
       const list = previewMode ? PREVIEW_MISTAKES : await api.getMistakes();
       setMistakes(list);
+      const seeded = seedSrsFromMistakes(userId, list);
+      setSrsMap({ ...seeded });
     } catch (err) {
       onNotify(err instanceof ApiError ? err.message : 'Ошибка загрузки списка ошибок');
     } finally {
@@ -49,7 +61,17 @@ export function MistakesTab({
 
   useEffect(() => {
     loadMistakes();
-  }, [previewMode]);
+  }, [previewMode, userId]);
+
+  const dueCards = useMemo(() => {
+    void srsMap;
+    return getDueSrsCards(userId);
+  }, [userId, srsMap]);
+
+  const scheduledCardsCount = useMemo(() => {
+    const all = Object.values(srsMap);
+    return all.filter((c) => c.repetitions > 0 && c.nextReviewAt > Date.now()).length;
+  }, [srsMap]);
 
   const groups = useMemo<MistakeGroup[]>(() => {
     const map = new Map<string, MistakeGroup>();
@@ -87,9 +109,15 @@ export function MistakesTab({
         questions={practiceQuestions}
         learningMode={true}
         autoNextOnCorrect={autoNextOnCorrect}
+        userId={userId}
         previewMode={previewMode}
         onMistakeResolved={(qid) => {
           setMistakes((prev) => prev.filter((m) => m.id !== qid));
+          if (previewMode) {
+            const pIdx = PREVIEW_MISTAKES.findIndex((m) => m.id === qid);
+            if (pIdx !== -1) PREVIEW_MISTAKES.splice(pIdx, 1);
+          }
+          setSrsMap({ ...loadUserSrsMap(userId) });
           onProgressChanged?.();
         }}
         onExit={() => {
@@ -102,109 +130,171 @@ export function MistakesTab({
   }
 
   return (
-    <div className="lbt-card space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="lbt-card-title mb-0">
-          <NeonIcon name="alert" color="orange" size={15} />
-          Работа над ошибками ({mistakes.length})
-        </span>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className="lbt-btn text-xs" onClick={loadMistakes}>
-            <NeonIcon name="refresh" color="cyan" size={14} />
-            Обновить
-          </button>
-          {mistakes.length > 0 && (
+    <div className="space-y-3">
+      <div className="lbt-card border-[#a78bfa]/35 bg-gradient-to-br from-[#a78bfa]/10 to-transparent space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <NeonIcon name="clock" color="purple" size={16} />
+            <div>
+              <h2 className="text-sm font-bold text-[#e8ecf3] m-0 leading-tight">
+                Интервальное повторение (активная память)
+              </h2>
+              <p className="text-xs text-[#8b94a8] m-0 mt-0.5">
+                Алгоритм возвращает сложные вопросы через 1 → 3 → 7 → 14 → 30 дней для долгосрочного запоминания
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="px-2.5 py-1 rounded-md bg-[#0d0f14]/80 border border-[#2a3040] text-xs tabular-nums">
+              <span className="text-[#8b94a8]">Закреплено: </span>
+              <span className="font-bold text-[#22c55e]">{scheduledCardsCount}</span>
+            </div>
             <button
               type="button"
-              className="lbt-btn primary text-xs"
-              onClick={() => startPractice(mistakes, 'Работа над ошибками (все темы)')}
+              disabled={dueCards.length === 0}
+              className={`lbt-btn text-xs ${dueCards.length > 0 ? 'primary' : 'opacity-55'}`}
+              onClick={() =>
+                startPractice(
+                  dueCards.map((c) => c.question),
+                  `Интервальное повторение (${dueCards.length})`
+                )
+              }
             >
-              <NeonIcon name="play" color="cyan" size={14} />
-              Исправить все ({mistakes.length})
+              <NeonIcon name="zap" color="cyan" size={14} />
+              {dueCards.length > 0
+                ? `Повторить на сегодня (${dueCards.length})`
+                : 'На сегодня всё повторено'}
             </button>
-          )}
+          </div>
         </div>
       </div>
 
-      {loading ? (
-        <div className="h-24 rounded-xl bg-[#232937]/60 animate-pulse" />
-      ) : mistakes.length === 0 ? (
-        <div className="py-10 text-center space-y-2">
-          <NeonIcon name="check-circle" color="green" size={32} className="mx-auto" />
-          <div className="text-sm font-semibold text-[#e8ecf3]">Ошибочных вопросов нет</div>
-          <p className="text-xs text-[#8b94a8]">Все сложные вопросы уже отработаны.</p>
+      <div className="lbt-card space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="lbt-card-title mb-0">
+            <NeonIcon name="alert" color="orange" size={15} />
+            Работа над ошибками ({mistakes.length})
+          </span>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="lbt-btn text-xs" onClick={loadMistakes}>
+              <NeonIcon name="refresh" color="cyan" size={14} />
+              Обновить
+            </button>
+            {mistakes.length > 0 && (
+              <button
+                type="button"
+                className="lbt-btn primary text-xs"
+                onClick={() => startPractice(mistakes, 'Работа над ошибками (все темы)')}
+              >
+                <NeonIcon name="play" color="cyan" size={14} />
+                Исправить все ({mistakes.length})
+              </button>
+            )}
+          </div>
         </div>
-      ) : (
-        <div className="space-y-4">
-          {groups.map((group) => (
-            <div key={group.key} className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-1.5 border-b border-[#2a3040]">
-                <div className="min-w-0">
-                  {group.courseTitle && (
-                    <div className="text-[11px] text-[#8b94a8] truncate">{group.courseTitle}</div>
-                  )}
-                  <div className="text-xs font-bold text-[#e8ecf3] truncate">
-                    {group.topicTitle} · <span className="text-[#f59e0b] tabular-nums">{group.items.length} ош.</span>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                  {group.topicId && onOpenTopic && (
-                    <button
-                      type="button"
-                      className="lbt-btn text-xs min-h-[32px] py-1 px-2.5"
-                      onClick={() => onOpenTopic(group.topicId!, 0)}
-                    >
-                      <NeonIcon name="book" color="purple" size={13} />
-                      К теории
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="lbt-btn primary text-xs min-h-[32px] py-1 px-2.5"
-                    onClick={() => startPractice(group.items, `Ошибки · ${group.topicTitle}`)}
-                  >
-                    <NeonIcon name="play" color="cyan" size={13} />
-                    Отработать ({group.items.length})
-                  </button>
-                </div>
-              </div>
 
-              <div className="space-y-1.5">
-                {group.items.map((q) => (
-                  <div key={q.id} className="metric-row items-start">
-                    <NeonIcon name="x-circle" color="red" size={16} className="mt-0.5 shrink-0" />
-                    <div className="flex-1 min-w-0 space-y-1">
-                      <div className="text-sm font-medium text-[#e8ecf3]">
-                        <RichContent text={q.text} />
-                      </div>
-                      <div className="text-xs text-[#8b94a8]">{q.blockTitle}</div>
+        {loading ? (
+          <div className="h-24 rounded-xl bg-[#232937]/60 animate-pulse" />
+        ) : mistakes.length === 0 ? (
+          <div className="py-10 text-center space-y-2">
+            <NeonIcon name="check-circle" color="green" size={32} className="mx-auto" />
+            <div className="text-sm font-semibold text-[#e8ecf3]">Ошибочных вопросов нет</div>
+            <p className="text-xs text-[#8b94a8]">
+              Все ошибки отработаны — сложные карточки появятся здесь по расписанию интервального повторения.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {groups.map((group) => (
+              <div key={group.key} className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-1.5 border-b border-[#2a3040]">
+                  <div className="min-w-0">
+                    {group.courseTitle && (
+                      <div className="text-[11px] text-[#8b94a8] truncate">{group.courseTitle}</div>
+                    )}
+                    <div className="text-xs font-bold text-[#e8ecf3] truncate">
+                      {group.topicTitle} · <span className="text-[#f59e0b] tabular-nums">{group.items.length} ош.</span>
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                      {q.topicId && onOpenTopic && (
-                        <button
-                          type="button"
-                          className="lbt-btn text-xs min-h-[32px] py-1 px-2.5"
-                          title="Открыть блок с этим вопросом в теории"
-                          onClick={() => onOpenTopic(q.topicId!, q.blockIndex ?? 0)}
-                        >
-                          Блок
-                        </button>
-                      )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    {group.topicId && onOpenTopic && (
                       <button
                         type="button"
                         className="lbt-btn text-xs min-h-[32px] py-1 px-2.5"
-                        onClick={() => startPractice([q], `Разбор вопроса · ${q.topicTitle}`)}
+                        onClick={() => onOpenTopic(group.topicId!, 0)}
                       >
-                        Решить
+                        <NeonIcon name="book" color="purple" size={13} />
+                        К теории
                       </button>
-                    </div>
+                    )}
+                    <button
+                      type="button"
+                      className="lbt-btn primary text-xs min-h-[32px] py-1 px-2.5"
+                      onClick={() => startPractice(group.items, `Ошибки · ${group.topicTitle}`)}
+                    >
+                      <NeonIcon name="play" color="cyan" size={13} />
+                      Отработать ({group.items.length})
+                    </button>
                   </div>
-                ))}
+                </div>
+
+                <div className="space-y-1.5">
+                  {group.items.map((q) => {
+                    const srs = srsMap[q.id];
+                    const srsStatus = formatSrsIntervalLabel(srs);
+                    return (
+                      <div key={q.id} className="metric-row items-start">
+                        <NeonIcon name="x-circle" color="red" size={16} className="mt-0.5 shrink-0" />
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <div className="text-sm font-medium text-[#e8ecf3]">
+                            <RichContent text={q.text} />
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-[#8b94a8]">
+                            <span>{q.blockTitle}</span>
+                            <span>·</span>
+                            <span
+                              className={`font-medium ${
+                                srsStatus.due ? 'text-[#fbbf24]' : 'text-[#22c55e]'
+                              }`}
+                            >
+                              {srsStatus.label}
+                            </span>
+                            {srs && srs.lapses > 1 && (
+                              <>
+                                <span>·</span>
+                                <span className="text-[#fca5a5]">Повторов ошибок: {srs.lapses}</span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                          {q.topicId && onOpenTopic && (
+                            <button
+                              type="button"
+                              className="lbt-btn text-xs min-h-[32px] py-1 px-2.5"
+                              title="Открыть блок с этим вопросом в теории"
+                              onClick={() => onOpenTopic(q.topicId!, q.blockIndex ?? 0)}
+                            >
+                              Блок
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="lbt-btn text-xs min-h-[32px] py-1 px-2.5"
+                            onClick={() => startPractice([q], `Разбор вопроса · ${q.topicTitle}`)}
+                          >
+                            Решить
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
-      )}
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

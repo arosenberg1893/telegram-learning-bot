@@ -17,6 +17,15 @@ import {
   parseMarkdownTable,
   sanitizeToastMessage,
   selectFollowUpQuestions,
+  calculateUpdatedStreak,
+  groupMistakesByTopic,
+  getComboCheerMessage,
+  computeNextSrsState,
+  formatSrsIntervalLabel,
+  buildCourseSkillTree,
+  searchCourseMaterials,
+  applyTwinQuestionsToTest,
+  resolvePrototypeQuestion,
 } from './uiHelpers';
 
 const sampleCourses: CourseSummary[] = [
@@ -307,3 +316,275 @@ test('extractFencedCodeBlock separates language tag from code', () => {
   assert.equal(noLang.lang, null);
   assert.equal(noLang.code, 'echo hi');
 });
+
+test('calculateUpdatedStreak calculates consecutive days and daily goals accurately', () => {
+  const d1 = new Date('2026-12-15T10:00:00Z');
+  const d2SameDay = new Date('2026-12-15T14:30:00Z');
+  const d3NextDay = new Date('2026-12-16T09:00:00Z');
+  const d4SkipDay = new Date('2026-12-18T12:00:00Z');
+
+  // Initial day
+  const s1 = calculateUpdatedStreak(null, d1, 10);
+  assert.equal(s1.currentStreak, 1);
+  assert.equal(s1.todayAnswers, 1);
+  assert.equal(s1.lastDate, '2026-12-15');
+
+  // Same day increments todayAnswers
+  const s2 = calculateUpdatedStreak(s1, d2SameDay, 10);
+  assert.equal(s2.currentStreak, 1);
+  assert.equal(s2.todayAnswers, 2);
+  assert.equal(s2.lastDate, '2026-12-15');
+
+  // Next consecutive day increments streak and resets todayAnswers to 1
+  const s3 = calculateUpdatedStreak(s2, d3NextDay, 10);
+  assert.equal(s3.currentStreak, 2);
+  assert.equal(s3.todayAnswers, 1);
+  assert.equal(s3.lastDate, '2026-12-16');
+
+  // Skipped day resets streak to 1
+  const s4 = calculateUpdatedStreak(s3, d4SkipDay, 10);
+  assert.equal(s4.currentStreak, 1);
+  assert.equal(s4.todayAnswers, 1);
+  assert.equal(s4.lastDate, '2026-12-18');
+});
+
+test('groupMistakesByTopic aggregates wrong answers by topic and sorts descending by mistakeCount', () => {
+  const questions = [
+    { id: 1, topicId: 101, topicTitle: 'Пределы', sectionTitle: 'Теория пределов' },
+    { id: 2, topicId: 102, topicTitle: 'Производные', sectionTitle: 'Дифференциалы' },
+    { id: 3, topicId: 101, topicTitle: 'Пределы', sectionTitle: 'Теория пределов' },
+    { id: 4, topicId: 101, topicTitle: 'Пределы', sectionTitle: 'Теория пределов' },
+  ];
+  const grouped = groupMistakesByTopic(questions);
+  assert.equal(grouped.length, 2);
+  assert.equal(grouped[0].topicTitle, 'Пределы');
+  assert.equal(grouped[0].mistakeCount, 3);
+  assert.deepEqual(grouped[0].questionIds, [1, 3, 4]);
+  assert.equal(grouped[1].topicTitle, 'Производные');
+  assert.equal(grouped[1].mistakeCount, 1);
+});
+
+test('getComboCheerMessage returns motivating copy for streaks of 2, 3, 4, 5', () => {
+  assert.ok(getComboCheerMessage(2)?.includes('2 верно'));
+  assert.ok(getComboCheerMessage(3)?.includes('3 в ряд'));
+  assert.ok(getComboCheerMessage(4)?.includes('4 подряд'));
+  assert.ok(getComboCheerMessage(5)?.includes('5 без единой ошибки'));
+  assert.equal(getComboCheerMessage(1), null);
+});
+
+test('computeNextSrsState schedules intervals 1 -> 3 -> 7 -> 14 -> 30 days and resets on mistake', () => {
+  const q: QuestionItem = {
+    id: 777,
+    blockId: 10,
+    blockTitle: 'Блок 1',
+    topicTitle: 'Пределы',
+    text: 'Вопрос',
+    images: [],
+    options: [],
+  };
+  const t0 = 1_700_000_000_000;
+  const day = 86_400_000;
+
+  // Mistake schedules immediately with 0 days and 1 lapse
+  const afterWrong = computeNextSrsState(null, q, false, t0);
+  assert.equal(afterWrong.intervalDays, 0);
+  assert.equal(afterWrong.repetitions, 0);
+  assert.equal(afterWrong.lapses, 1);
+  assert.equal(afterWrong.nextReviewAt, t0);
+  assert.deepEqual(formatSrsIntervalLabel(afterWrong, t0), { label: 'Повторить сейчас', due: true });
+
+  // 1st correct -> 1 day
+  const r1 = computeNextSrsState(afterWrong, q, true, t0);
+  assert.equal(r1.intervalDays, 1);
+  assert.equal(r1.repetitions, 1);
+  assert.equal(r1.nextReviewAt, t0 + 1 * day);
+  assert.deepEqual(formatSrsIntervalLabel(r1, t0), { label: 'Повтор через 1 дн.', due: false });
+
+  // 2nd correct -> 3 days
+  const r2 = computeNextSrsState(r1, q, true, t0 + 1 * day);
+  assert.equal(r2.intervalDays, 3);
+  assert.equal(r2.repetitions, 2);
+
+  // 3rd correct -> 7 days
+  const r3 = computeNextSrsState(r2, q, true, t0 + 4 * day);
+  assert.equal(r3.intervalDays, 7);
+
+  // 4th correct -> 14 days
+  const r4 = computeNextSrsState(r3, q, true, t0 + 11 * day);
+  assert.equal(r4.intervalDays, 14);
+
+  // Wrong resets repetitions back to 0 and increments lapses
+  const relapsed = computeNextSrsState(r4, q, false, t0 + 25 * day);
+  assert.equal(relapsed.repetitions, 0);
+  assert.equal(relapsed.intervalDays, 0);
+  assert.equal(relapsed.lapses, 2);
+});
+
+test('buildCourseSkillTree computes locked/available/mastered states across sections and topics', () => {
+  const course = {
+    id: 1,
+    title: 'Математика',
+    description: '',
+    status: '🟡',
+    testStatus: '⚪',
+    lastAccessed: '',
+    sections: [
+      {
+        id: 10,
+        courseId: 1,
+        title: 'Раздел 1',
+        description: '',
+        orderIndex: 0,
+        topicCount: 2,
+        questionCount: 4,
+        status: '🟡',
+        testStatus: '⚪',
+        lastAccessed: '',
+      },
+      {
+        id: 11,
+        courseId: 1,
+        title: 'Раздел 2',
+        description: '',
+        orderIndex: 1,
+        topicCount: 1,
+        questionCount: 2,
+        status: '⚪',
+        testStatus: '⚪',
+        lastAccessed: '',
+      },
+    ],
+  };
+
+  const sectionsById = {
+    10: {
+      id: 10,
+      courseId: 1,
+      courseTitle: 'Математика',
+      title: 'Раздел 1',
+      description: '',
+      status: '🟡',
+      testStatus: '⚪',
+      lastAccessed: '',
+      topics: [
+        { id: 100, sectionId: 10, title: 'Тема 1', description: '', orderIndex: 0, blockCount: 1, questionCount: 2, status: '🟢', testStatus: '🟢' },
+        { id: 101, sectionId: 10, title: 'Тема 2', description: '', orderIndex: 1, blockCount: 1, questionCount: 2, status: '⚪', testStatus: '⚪' },
+      ],
+    },
+    11: {
+      id: 11,
+      courseId: 1,
+      courseTitle: 'Математика',
+      title: 'Раздел 2',
+      description: '',
+      status: '⚪',
+      testStatus: '⚪',
+      lastAccessed: '',
+      topics: [
+        { id: 102, sectionId: 11, title: 'Тема 3', description: '', orderIndex: 0, blockCount: 1, questionCount: 2, status: '⚪', testStatus: '⚪' },
+      ],
+    },
+  };
+
+  const tree = buildCourseSkillTree(course, sectionsById, true);
+  assert.equal(tree.totalTopics, 3);
+  assert.equal(tree.completedTopics, 1);
+  assert.equal(tree.courseTestUnlocked, false);
+  assert.equal(tree.sections[0].unlocked, true);
+  assert.equal(tree.sections[0].topics[0].state, 'mastered');
+  assert.equal(tree.sections[0].topics[1].state, 'available');
+  assert.equal(tree.sections[0].sectionTestUnlocked, false);
+  assert.equal(tree.sections[1].unlocked, false);
+  assert.equal(tree.sections[1].topics[0].state, 'locked');
+  assert.ok(tree.sections[1].topics[0].prerequisiteLabel?.includes('Раздел 1'));
+});
+
+test('searchCourseMaterials matches topics, block theory, and question text with unlocked state', () => {
+  const topics = [
+    {
+      id: 100,
+      sectionId: 10,
+      sectionTitle: 'Пределы',
+      courseId: 1,
+      courseTitle: 'Матан',
+      title: '1.1 Предел последовательности',
+      description: 'Определение Коши',
+      status: '🟡',
+      testStatus: '⚪',
+      blocks: [
+        {
+          id: 1001,
+          orderIndex: 0,
+          textContent: 'Теорема Вейерштрасса о монотонной ограниченной последовательности.',
+          images: [],
+          questions: [
+            {
+              id: 5001,
+              blockId: 1001,
+              blockTitle: 'Блок 1',
+              topicTitle: '1.1 Предел последовательности',
+              text: 'Что гарантирует теорема Вейерштрасса?',
+              images: [],
+              options: [{ id: 1, text: 'Сходимость к пределу', orderIndex: 0 }],
+            },
+          ],
+        },
+      ],
+    },
+  ];
+  const hits = searchCourseMaterials(topics, 'вейерштрасс', new Set([100]));
+  assert.equal(hits.length, 2);
+  assert.equal(hits[0].kind, 'block');
+  assert.equal(hits[1].kind, 'question');
+  assert.equal(hits[0].unlocked, true);
+});
+
+test('applyTwinQuestionsToTest replaces ~50% with twins and resolvePrototypeQuestion maps mistakes back', () => {
+  const originals: QuestionItem[] = [
+    {
+      id: 1,
+      blockId: 10,
+      blockTitle: 'Б1',
+      topicTitle: 'Т1',
+      text: 'Оригинал 1',
+      images: [],
+      options: [{ id: 11, text: 'Да', orderIndex: 0 }],
+    },
+    {
+      id: 2,
+      blockId: 10,
+      blockTitle: 'Б1',
+      topicTitle: 'Т1',
+      text: 'Оригинал 2',
+      images: [],
+      options: [{ id: 21, text: 'Нет', orderIndex: 0 }],
+    },
+  ];
+  const twins = {
+    1: {
+      id: 9001,
+      prototypeQuestionId: 1,
+      text: 'Двойник 1',
+      options: [{ id: 911, text: 'Верно (перефразировано)', orderIndex: 0 }],
+    },
+    2: {
+      id: 9002,
+      prototypeQuestionId: 2,
+      text: 'Двойник 2',
+      options: [{ id: 921, text: 'Неверно (перефразировано)', orderIndex: 0 }],
+    },
+  };
+  const applied = applyTwinQuestionsToTest(originals, twins, { ratio: 0.5, seed: 0 });
+  assert.equal(applied.twinCount, 1);
+  assert.equal(applied.questions[0].id, 9001);
+  assert.equal(applied.questions[0].prototypeQuestionId, 1);
+  assert.equal(applied.questions[1].id, 2);
+
+  const protoMap = { 1: originals[0], 2: originals[1] };
+  const resolved = resolvePrototypeQuestion(applied.questions[0], protoMap);
+  assert.equal(resolved.id, 1);
+  assert.equal(resolved.text, 'Оригинал 1');
+});
+
+
+

@@ -14,6 +14,7 @@ import type { AdminOverview, AuthSession, ResumeStudyInfo, StatsData, UserSettin
 import {
   detectToastTone,
   loadStoredFocusMode,
+  loadUserStreak,
   sanitizeToastMessage,
   saveStoredFocusMode,
   type ToastTone,
@@ -59,6 +60,7 @@ export default function App() {
   const [toast, setToast] = useState<{ message: string; tone: ToastTone } | null>(null);
   const [focusMode, setFocusMode] = useState<boolean>(() => loadStoredFocusMode());
   const [showScrollTop, setShowScrollTop] = useState(false);
+  const [, setSidebarTick] = useState(0);
 
   const notify = useCallback((msg: string, tone?: ToastTone) => {
     const clean = sanitizeToastMessage(msg);
@@ -135,10 +137,11 @@ export default function App() {
 
   const refreshSidebar = useCallback(async () => {
     if (!session) return;
+    setSidebarTick((t) => t + 1);
     if (previewMode) {
-      setStats(PREVIEW_STATS);
-      setResumeInfo(PREVIEW_RESUME);
-      setAdminOverview(session.admin ? PREVIEW_ADMIN_OVERVIEW : null);
+      setStats({ ...PREVIEW_STATS });
+      setResumeInfo({ ...PREVIEW_RESUME });
+      setAdminOverview(session.admin ? { ...PREVIEW_ADMIN_OVERVIEW } : null);
       return;
     }
     api.getStats().then(setStats).catch(() => {});
@@ -347,28 +350,40 @@ export default function App() {
           </div>
         </div>
 
-        {session && (
-          <div className="flex items-center gap-2">
-            <div className="text-xs text-[#8b94a8] hidden sm:flex items-center gap-1.5 mr-1">
-              <NeonIcon name={session.admin ? 'crown' : 'user'} color={session.admin ? 'amber' : 'cyan'} size={14} />
-              <span className="text-[#e8ecf3] font-semibold">{session.name}</span>
+        {session && (() => {
+          const streak = loadUserStreak(session.userId);
+          return (
+            <div className="flex items-center gap-2">
+              <div className="text-xs text-[#8b94a8] hidden sm:flex items-center gap-1.5 mr-1">
+                <NeonIcon name={session.admin ? 'crown' : 'user'} color={session.admin ? 'amber' : 'cyan'} size={14} />
+                <span className="text-[#e8ecf3] font-semibold">{session.name}</span>
+              </div>
+              {streak && streak.currentStreak > 0 && (
+                <div
+                  className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-bold text-[#fbbf24] bg-[#f59e0b]/15 border border-[#f59e0b]/35 mr-1 cursor-default"
+                  title={`Серия обучения: ${streak.currentStreak} дн. подряд! Решено сегодня: ${streak.todayAnswers}/${streak.dailyGoal}`}
+                >
+                  <NeonIcon name="flame" color="amber" size={13} />
+                  <span>{streak.currentStreak} дн.</span>
+                </div>
+              )}
+              <button
+                type="button"
+                className={`lbt-btn focus-toggle-btn text-xs min-h-[34px] py-1.5 px-2.5 ${focusMode ? 'sel' : ''}`}
+                onClick={toggleFocusMode}
+                title={focusMode ? 'Показать боковую панель' : 'Скрыть боковую панель (режим фокуса)'}
+                aria-pressed={focusMode}
+              >
+                <NeonIcon name={focusMode ? 'minimize' : 'maximize'} color="cyan" size={14} />
+                <span>{focusMode ? 'С панелью' : 'Фокус'}</span>
+              </button>
+              <button type="button" className="lbt-btn text-xs min-h-[34px] py-1.5 px-3" onClick={handleLogout}>
+                <NeonIcon name="lock" color="muted" size={14} />
+                Выйти
+              </button>
             </div>
-            <button
-              type="button"
-              className={`lbt-btn focus-toggle-btn text-xs min-h-[34px] py-1.5 px-2.5 ${focusMode ? 'sel' : ''}`}
-              onClick={toggleFocusMode}
-              title={focusMode ? 'Показать боковую панель' : 'Скрыть боковую панель (режим фокуса)'}
-              aria-pressed={focusMode}
-            >
-              <NeonIcon name={focusMode ? 'minimize' : 'maximize'} color="cyan" size={14} />
-              <span>{focusMode ? 'С панелью' : 'Фокус'}</span>
-            </button>
-            <button type="button" className="lbt-btn text-xs min-h-[34px] py-1.5 px-3" onClick={handleLogout}>
-              <NeonIcon name="lock" color="muted" size={14} />
-              Выйти
-            </button>
-          </div>
-        )}
+          );
+        })()}
       </header>
 
       {checkingAuth ? (
@@ -448,6 +463,7 @@ export default function App() {
               {activeTab === 'mistakes' && (
                 <MistakesTab
                   previewMode={previewMode}
+                  userId={session.userId}
                   autoNextOnCorrect={userSettings.autoNextOnCorrect}
                   onOpenTopic={(topicId, blockIndex = 0) => {
                     setActiveTab('courses');

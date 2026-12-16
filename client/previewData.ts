@@ -5,6 +5,7 @@ import type {
   CourseDetail,
   CourseSummary,
   QuestionItem,
+  QuestionTwinVariant,
   ResumeStudyInfo,
   SectionDetail,
   StatsData,
@@ -598,6 +599,167 @@ export const PREVIEW_ANSWERS: Record<number, { correctOptionId: number; explanat
   5012: { correctOptionId: 34, explanation: 'При x → 0 выполняется tg x ~ x.' },
   5013: { correctOptionId: 37, explanation: 'Из второго замечательного предела следует эквивалентность ln(1 + x) ~ x при x → 0.' },
 };
+
+export const PREVIEW_QUESTION_TWINS: Record<number, QuestionTwinVariant> = {
+  5001: {
+    id: 95001,
+    prototypeQuestionId: 5001,
+    text: 'Если последовательность {xₙ} имеет предел A и предел B, что верно согласно теореме о единственности предела?',
+    options: [
+      { id: 90101, text: 'Обязательно выполняется равенство A = B', orderIndex: 0 },
+      { id: 90102, text: 'A ≠ B допустимо для немонотонных последовательностей', orderIndex: 1 },
+      { id: 90103, text: 'Число пределов зависит от выбора ε > 0', orderIndex: 2 },
+    ],
+  },
+  5002: {
+    id: 95002,
+    prototypeQuestionId: 5002,
+    text: 'Последовательность xₙ неубывающая и все её члены не превосходят числа M. Что следует из теоремы Вейерштрасса?',
+    options: [
+      { id: 90104, text: 'Последовательность сходится к конечному пределу ≤ M', orderIndex: 0 },
+      { id: 90105, text: 'Последовательность расходится к +∞', orderIndex: 1 },
+      { id: 90106, text: 'Её предел обязательно равен нулю', orderIndex: 2 },
+    ],
+  },
+  5003: {
+    id: 95003,
+    prototypeQuestionId: 5003,
+    text: 'К какому числу стремится выражение (1 + 1/k)^k при неограниченном росте k → ∞?',
+    options: [
+      { id: 90107, text: 'К основанию натурального логарифма e', orderIndex: 0 },
+      { id: 90108, text: 'К бесконечности, так как степень стремится к ∞', orderIndex: 1 },
+      { id: 90109, text: 'К единице, так как 1/k → 0', orderIndex: 2 },
+    ],
+  },
+  5004: {
+    id: 95004,
+    prototypeQuestionId: 5004,
+    text: 'Угловой коэффициент касательной к графику y = f(x) в точке x₀ совпадает с:',
+    options: [
+      { id: 90110, text: 'Значением производной f\'(x₀)', orderIndex: 0 },
+      { id: 90111, text: 'Значением функции f(x₀)', orderIndex: 1 },
+      { id: 90112, text: 'Первообразной F(x₀)', orderIndex: 2 },
+    ],
+  },
+  5005: {
+    id: 95005,
+    prototypeQuestionId: 5005,
+    text: 'На каждом шаге алгоритма поиска элемента упорядоченный массив делится пополам. Какая асимптотика числа шагов?',
+    options: [
+      { id: 90113, text: 'Логарифмическая: O(log n)', orderIndex: 0 },
+      { id: 90114, text: 'Линейная: O(n)', orderIndex: 1 },
+      { id: 90115, text: 'Квадратичная: O(n²)', orderIndex: 2 },
+    ],
+  },
+  5006: {
+    id: 95006,
+    prototypeQuestionId: 5006,
+    text: 'Как ведёт себя дробь aₙ = 1 / n, если n неограниченно возрастает?',
+    options: [
+      { id: 90116, text: 'Является бесконечно малой и стремится к 0', orderIndex: 0 },
+      { id: 90117, text: 'Приближается к 1', orderIndex: 1 },
+      { id: 90118, text: 'Не имеет конечного предела', orderIndex: 2 },
+    ],
+  },
+  5007: {
+    id: 95007,
+    prototypeQuestionId: 5007,
+    text: 'Если известно, что последовательность имеет конечный предел, каким свойством она обязательно обладает?',
+    options: [
+      { id: 90119, text: 'Она ограничена и сверху, и снизу', orderIndex: 0 },
+      { id: 90120, text: 'Она строго возрастает', orderIndex: 1 },
+      { id: 90121, text: 'Все её члены равны пределу', orderIndex: 2 },
+    ],
+  },
+  5008: {
+    id: 95008,
+    prototypeQuestionId: 5008,
+    text: 'Каков предел стационарной последовательности 5, 5, 5, ..., 5, ... при n → ∞?',
+    options: [
+      { id: 90122, text: 'Равен 5', orderIndex: 0 },
+      { id: 90123, text: 'Равен 0', orderIndex: 1 },
+      { id: 90124, text: 'Равен ∞', orderIndex: 2 },
+    ],
+  },
+  5009: {
+    id: 95009,
+    prototypeQuestionId: 5009,
+    text: 'Термин для последовательности αₙ, модуль которой становится меньше любого ε > 0 начиная с некоторого N:',
+    options: [
+      { id: 90125, text: 'Бесконечно малая последовательность', orderIndex: 0 },
+      { id: 90126, text: 'Расходящаяся последовательность', orderIndex: 1 },
+      { id: 90127, text: 'Монотонно растущая последовательность', orderIndex: 2 },
+    ],
+  },
+  5010: {
+    id: 95010,
+    prototypeQuestionId: 5010,
+    text: 'К чему стремится отношение sin(α) / α при приближении угла α к 0 (в радианах)?',
+    options: [
+      { id: 90128, text: 'К единице (1)', orderIndex: 0 },
+      { id: 90129, text: 'К нулю (0)', orderIndex: 1 },
+      { id: 90130, text: 'К π/2', orderIndex: 2 },
+    ],
+  },
+  5011: {
+    id: 95011,
+    prototypeQuestionId: 5011,
+    text: 'Какой тип неопределённости устраняет отношение sin x / x в точке x = 0?',
+    options: [
+      { id: 90131, text: 'Отношение нуля к нулю (0 / 0)', orderIndex: 0 },
+      { id: 90132, text: 'Степень 1^∞', orderIndex: 1 },
+      { id: 90133, text: 'Отношение ∞ / ∞', orderIndex: 2 },
+    ],
+  },
+  5012: {
+    id: 95012,
+    prototypeQuestionId: 5012,
+    text: 'Какой простейшей степенной функцией можно заменить tg(x) в малой окрестности x → 0?',
+    options: [
+      { id: 90134, text: 'Линейной функцией x', orderIndex: 0 },
+      { id: 90135, text: 'Квадратичной функцией x²', orderIndex: 1 },
+      { id: 90136, text: 'Константой 1', orderIndex: 2 },
+    ],
+  },
+  5013: {
+    id: 95013,
+    prototypeQuestionId: 5013,
+    text: 'Чему равен предел отношения натурального логарифма ln(1 + t) к t при t → 0?',
+    options: [
+      { id: 90137, text: 'Единице (1)', orderIndex: 0 },
+      { id: 90138, text: 'Нулю (0)', orderIndex: 1 },
+      { id: 90139, text: 'Числу Эйлера e', orderIndex: 2 },
+    ],
+  },
+};
+
+export const PREVIEW_TWIN_ANSWERS: Record<number, { correctOptionId: number; explanation: string }> = {
+  95001: { correctOptionId: 90101, explanation: PREVIEW_ANSWERS[5001].explanation },
+  95002: { correctOptionId: 90104, explanation: PREVIEW_ANSWERS[5002].explanation },
+  95003: { correctOptionId: 90107, explanation: PREVIEW_ANSWERS[5003].explanation },
+  95004: { correctOptionId: 90110, explanation: PREVIEW_ANSWERS[5004].explanation },
+  95005: { correctOptionId: 90113, explanation: PREVIEW_ANSWERS[5005].explanation },
+  95006: { correctOptionId: 90116, explanation: PREVIEW_ANSWERS[5006].explanation },
+  95007: { correctOptionId: 90119, explanation: PREVIEW_ANSWERS[5007].explanation },
+  95008: { correctOptionId: 90122, explanation: PREVIEW_ANSWERS[5008].explanation },
+  95009: { correctOptionId: 90125, explanation: PREVIEW_ANSWERS[5009].explanation },
+  95010: { correctOptionId: 90128, explanation: PREVIEW_ANSWERS[5010].explanation },
+  95011: { correctOptionId: 90131, explanation: PREVIEW_ANSWERS[5011].explanation },
+  95012: { correctOptionId: 90134, explanation: PREVIEW_ANSWERS[5012].explanation },
+  95013: { correctOptionId: 90137, explanation: PREVIEW_ANSWERS[5013].explanation },
+};
+
+export function getPreviewPrototypeMap(): Record<number, QuestionItem> {
+  const map: Record<number, QuestionItem> = {};
+  for (const topic of Object.values(PREVIEW_TOPICS)) {
+    for (const block of topic.blocks) {
+      for (const q of block.questions) {
+        map[q.id] = q;
+      }
+    }
+  }
+  return map;
+}
 
 export const PREVIEW_MISTAKES: QuestionItem[] = [
   PREVIEW_TOPICS[101].blocks[0].questions[0],

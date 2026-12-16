@@ -1,4 +1,13 @@
-import type { CourseSummary, QuestionItem } from '../types';
+import type {
+  CourseDetail,
+  CourseSummary,
+  QuestionItem,
+  QuestionTwinVariant,
+  SectionDetail,
+  SectionSummary,
+  TopicStudy,
+  TopicSummary,
+} from '../types';
 
 export type ToastTone = 'success' | 'error' | 'warn' | 'info';
 export type CourseStatusFilter = 'all' | 'in_progress' | 'completed' | 'not_started';
@@ -442,3 +451,622 @@ export function extractFencedCodeBlock(part: string): { lang: string | null; cod
   const body = (hasLang ? raw.slice(firstNewline + 1) : raw).replace(/^\n+|\n+$/g, '');
   return { lang: hasLang ? firstLine : null, code: body };
 }
+
+export interface UserStreakData {
+  lastDate: string; // YYYY-MM-DD
+  currentStreak: number;
+  todayAnswers: number;
+  dailyGoal: number;
+}
+
+export function getTodayDateString(now = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function getYesterdayDateString(now = new Date()): string {
+  const prev = new Date(now.getTime() - 86400000);
+  return getTodayDateString(prev);
+}
+
+export function calculateUpdatedStreak(
+  current: UserStreakData | null,
+  now = new Date(),
+  defaultGoal = 10
+): UserStreakData {
+  const todayStr = getTodayDateString(now);
+  const yestStr = getYesterdayDateString(now);
+
+  if (!current || !current.lastDate) {
+    return {
+      lastDate: todayStr,
+      currentStreak: 1,
+      todayAnswers: 1,
+      dailyGoal: defaultGoal,
+    };
+  }
+
+  if (current.lastDate === todayStr) {
+    return {
+      ...current,
+      todayAnswers: current.todayAnswers + 1,
+    };
+  }
+
+  if (current.lastDate === yestStr) {
+    return {
+      ...current,
+      lastDate: todayStr,
+      currentStreak: (current.currentStreak || 0) + 1,
+      todayAnswers: 1,
+    };
+  }
+
+  return {
+    ...current,
+    lastDate: todayStr,
+    currentStreak: 1,
+    todayAnswers: 1,
+  };
+}
+
+export function loadUserStreak(userId: number | string | undefined, defaultGoal = 10): UserStreakData {
+  if (typeof window === 'undefined' || !window.localStorage || userId == null) {
+    return { lastDate: '', currentStreak: 1, todayAnswers: 0, dailyGoal: defaultGoal };
+  }
+  try {
+    const raw = window.localStorage.getItem(`lbt_streak_${userId}`);
+    if (raw) {
+      const parsed = JSON.parse(raw) as UserStreakData;
+      const todayStr = getTodayDateString();
+      const yestStr = getYesterdayDateString();
+      if (parsed.lastDate !== todayStr && parsed.lastDate !== yestStr) {
+        return { ...parsed, todayAnswers: 0, currentStreak: 0 };
+      }
+      if (parsed.lastDate !== todayStr) {
+        return { ...parsed, todayAnswers: 0 };
+      }
+      return parsed;
+    }
+  } catch {
+    // fallback
+  }
+  return { lastDate: '', currentStreak: 1, todayAnswers: 0, dailyGoal: defaultGoal };
+}
+
+export function recordAnswerStreakActivity(userId: number | string | undefined, defaultGoal = 10): UserStreakData {
+  let base: UserStreakData = { lastDate: '', currentStreak: 0, todayAnswers: 0, dailyGoal: defaultGoal };
+  if (typeof window !== 'undefined' && window.localStorage && userId != null) {
+    try {
+      const raw = window.localStorage.getItem(`lbt_streak_${userId}`);
+      if (raw) base = JSON.parse(raw);
+    } catch {
+      // ignore
+    }
+  }
+
+  const updated = calculateUpdatedStreak(base.lastDate ? base : null, new Date(), base.dailyGoal || defaultGoal);
+  if (typeof window !== 'undefined' && window.localStorage && userId != null) {
+    try {
+      window.localStorage.setItem(`lbt_streak_${userId}`, JSON.stringify(updated));
+    } catch {
+      // ignore
+    }
+  }
+  return updated;
+}
+
+export interface BookmarkItem {
+  id: string; // e.g. "block-10" or "question-101"
+  kind: 'block' | 'question';
+  courseId?: number;
+  courseTitle?: string;
+  sectionId?: number;
+  sectionTitle?: string;
+  topicId: number;
+  topicTitle: string;
+  blockIdx?: number;
+  title: string;
+  text: string;
+  savedAt: string;
+}
+
+export function loadUserBookmarks(userId: number | string | undefined): BookmarkItem[] {
+  if (typeof window === 'undefined' || !window.localStorage || userId == null) return [];
+  try {
+    const raw = window.localStorage.getItem(`lbt_bookmarks_${userId}`);
+    if (raw) return JSON.parse(raw) as BookmarkItem[];
+  } catch {
+    return [];
+  }
+  return [];
+}
+
+export function saveUserBookmarks(userId: number | string | undefined, items: BookmarkItem[]): void {
+  if (typeof window === 'undefined' || !window.localStorage || userId == null) return;
+  try {
+    window.localStorage.setItem(`lbt_bookmarks_${userId}`, JSON.stringify(items));
+  } catch {
+    // ignore
+  }
+}
+
+export function toggleUserBookmark(userId: number | string | undefined, item: BookmarkItem): boolean {
+  const list = loadUserBookmarks(userId);
+  const exists = list.some((b) => b.id === item.id);
+  let nextList: BookmarkItem[];
+  if (exists) {
+    nextList = list.filter((b) => b.id !== item.id);
+  } else {
+    nextList = [item, ...list];
+  }
+  saveUserBookmarks(userId, nextList);
+  return !exists;
+}
+
+export function isUserBookmarked(userId: number | string | undefined, id: string): boolean {
+  const list = loadUserBookmarks(userId);
+  return list.some((b) => b.id === id);
+}
+
+export interface TopicRemediationItem {
+  topicId?: number;
+  topicTitle: string;
+  sectionTitle?: string;
+  mistakeCount: number;
+  questionIds: number[];
+}
+
+export function groupMistakesByTopic(
+  wrongQuestions: Array<{
+    id: number;
+    topicId?: number | null;
+    topicTitle?: string;
+    sectionTitle?: string;
+  }>
+): TopicRemediationItem[] {
+  const map = new Map<string, TopicRemediationItem>();
+  for (const q of wrongQuestions) {
+    const key = q.topicTitle ? q.topicTitle.trim() : `Тема ${q.topicId ?? 'не указана'}`;
+    const existing = map.get(key);
+    if (existing) {
+      existing.mistakeCount++;
+      existing.questionIds.push(q.id);
+      if (!existing.topicId && q.topicId) existing.topicId = q.topicId;
+    } else {
+      map.set(key, {
+        topicId: q.topicId ?? undefined,
+        topicTitle: key,
+        sectionTitle: q.sectionTitle,
+        mistakeCount: 1,
+        questionIds: [q.id],
+      });
+    }
+  }
+  return Array.from(map.values()).sort((a, b) => b.mistakeCount - a.mistakeCount);
+}
+
+export function getComboCheerMessage(combo: number): string | null {
+  if (combo === 2) return '2 верно подряд! ⚡';
+  if (combo === 3) return '3 в ряд! Отличная концентрация 🔥';
+  if (combo === 4) return '4 подряд! В состоянии потока 🚀';
+  if (combo === 5) return '5 без единой ошибки! Превосходно 👑';
+  if (combo > 5 && combo % 5 === 0) return `${combo} правильных ответов подряд! Мастерство 🔥`;
+  return null;
+}
+
+export function setUserDailyGoal(userId: number | string | undefined, dailyGoal: number): UserStreakData {
+  const clamped = Math.max(3, Math.min(100, Math.round(dailyGoal)));
+  const current = loadUserStreak(userId, clamped);
+  const updated: UserStreakData = { ...current, dailyGoal: clamped };
+  if (typeof window !== 'undefined' && window.localStorage && userId != null) {
+    try {
+      window.localStorage.setItem(`lbt_streak_${userId}`, JSON.stringify(updated));
+    } catch {
+      // ignore
+    }
+  }
+  return updated;
+}
+
+export function loadActiveRecallMode(userId: number | string | undefined): boolean {
+  if (typeof window === 'undefined' || !window.localStorage || userId == null) return false;
+  try {
+    return window.localStorage.getItem(`lbt_active_recall_${userId}`) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function saveActiveRecallMode(userId: number | string | undefined, enabled: boolean): void {
+  if (typeof window === 'undefined' || !window.localStorage || userId == null) return;
+  try {
+    window.localStorage.setItem(`lbt_active_recall_${userId}`, enabled ? '1' : '0');
+  } catch {
+    // ignore
+  }
+}
+
+export const SRS_INTERVALS_DAYS = [1, 3, 7, 14, 30] as const;
+
+export interface SrsCard {
+  questionId: number;
+  question: QuestionItem;
+  intervalDays: number;
+  repetitions: number;
+  lapses: number;
+  nextReviewAt: number;
+  lastReviewedAt: number;
+}
+
+export function computeNextSrsState(
+  prev: SrsCard | null,
+  question: QuestionItem,
+  correct: boolean,
+  nowMs = Date.now()
+): SrsCard {
+  if (!correct) {
+    return {
+      questionId: question.id,
+      question,
+      intervalDays: 0,
+      repetitions: 0,
+      lapses: (prev?.lapses ?? 0) + 1,
+      nextReviewAt: nowMs,
+      lastReviewedAt: nowMs,
+    };
+  }
+  const repetitions = (prev?.repetitions ?? 0) + 1;
+  const idx = Math.min(repetitions - 1, SRS_INTERVALS_DAYS.length - 1);
+  const intervalDays = SRS_INTERVALS_DAYS[idx];
+  return {
+    questionId: question.id,
+    question,
+    intervalDays,
+    repetitions,
+    lapses: prev?.lapses ?? 0,
+    nextReviewAt: nowMs + intervalDays * 86400000,
+    lastReviewedAt: nowMs,
+  };
+}
+
+export function loadUserSrsMap(userId: number | string | undefined): Record<number, SrsCard> {
+  if (typeof window === 'undefined' || !window.localStorage || userId == null) return {};
+  try {
+    const raw = window.localStorage.getItem(`lbt_srs_${userId}`);
+    if (raw) return JSON.parse(raw) as Record<number, SrsCard>;
+  } catch {
+    return {};
+  }
+  return {};
+}
+
+export function saveUserSrsMap(userId: number | string | undefined, map: Record<number, SrsCard>): void {
+  if (typeof window === 'undefined' || !window.localStorage || userId == null) return;
+  try {
+    window.localStorage.setItem(`lbt_srs_${userId}`, JSON.stringify(map));
+  } catch {
+    // ignore
+  }
+}
+
+export function recordSrsAttempt(
+  userId: number | string | undefined,
+  question: QuestionItem,
+  correct: boolean,
+  nowMs = Date.now()
+): SrsCard | null {
+  if (userId == null) return null;
+  const map = loadUserSrsMap(userId);
+  const existing = map[question.id] ?? null;
+  if (correct && !existing) {
+    return null;
+  }
+  const updated = computeNextSrsState(existing, question, correct, nowMs);
+  map[question.id] = updated;
+  saveUserSrsMap(userId, map);
+  return updated;
+}
+
+export function seedSrsFromMistakes(
+  userId: number | string | undefined,
+  mistakes: readonly QuestionItem[],
+  nowMs = Date.now()
+): Record<number, SrsCard> {
+  const map = loadUserSrsMap(userId);
+  if (userId == null) return map;
+  let changed = false;
+  for (const q of mistakes) {
+    if (!map[q.id]) {
+      map[q.id] = {
+        questionId: q.id,
+        question: q,
+        intervalDays: 0,
+        repetitions: 0,
+        lapses: 1,
+        nextReviewAt: nowMs,
+        lastReviewedAt: nowMs,
+      };
+      changed = true;
+    }
+  }
+  if (changed) saveUserSrsMap(userId, map);
+  return map;
+}
+
+export function getDueSrsCards(userId: number | string | undefined, nowMs = Date.now()): SrsCard[] {
+  const map = loadUserSrsMap(userId);
+  return Object.values(map)
+    .filter((card) => card.nextReviewAt <= nowMs)
+    .sort((a, b) => a.nextReviewAt - b.nextReviewAt || b.lapses - a.lapses);
+}
+
+export function formatSrsIntervalLabel(
+  card: SrsCard | undefined,
+  nowMs = Date.now()
+): { label: string; due: boolean } {
+  if (!card || card.nextReviewAt <= nowMs) {
+    return { label: 'Повторить сейчас', due: true };
+  }
+  const days = Math.max(1, Math.ceil((card.nextReviewAt - nowMs) / 86400000));
+  return { label: `Повтор через ${days} дн.`, due: false };
+}
+
+export type SkillNodeState = 'mastered' | 'in_progress' | 'failed' | 'available' | 'locked';
+
+export interface SkillTreeTopicNode {
+  topic: TopicSummary;
+  unlocked: boolean;
+  state: SkillNodeState;
+  prerequisiteLabel: string | null;
+}
+
+export interface SkillTreeSectionNode {
+  section: SectionSummary;
+  unlocked: boolean;
+  state: SkillNodeState;
+  sectionTestUnlocked: boolean;
+  prerequisiteLabel: string | null;
+  topics: SkillTreeTopicNode[];
+}
+
+export interface CourseSkillTree {
+  sections: SkillTreeSectionNode[];
+  courseTestUnlocked: boolean;
+  completedTopics: number;
+  totalTopics: number;
+}
+
+function resolveSkillState(status: string, testStatus: string, unlocked: boolean): SkillNodeState {
+  if (!unlocked) return 'locked';
+  if (testStatus === '🔴' || status === '🔴') return 'failed';
+  if (status === '🟢') return 'mastered';
+  if (status === '🟡' || isTestPassedStatus(testStatus)) return 'in_progress';
+  return 'available';
+}
+
+export function buildCourseSkillTree(
+  course: CourseDetail,
+  sectionsById: Record<number, SectionDetail | undefined>,
+  strictMode: boolean
+): CourseSkillTree {
+  const sectionUnlockedList = computeSectionUnlockedList(course.sections, strictMode);
+  const courseTestUnlocked = computeCourseTestUnlocked(course.sections, strictMode);
+  let completedTopics = 0;
+  let totalTopics = 0;
+
+  const sections: SkillTreeSectionNode[] = course.sections.map((section, sIdx) => {
+    const unlocked = sectionUnlockedList[sIdx] ?? true;
+    const prevSection = sIdx > 0 ? course.sections[sIdx - 1] : null;
+    const detail = sectionsById[section.id];
+    const rawTopics = detail?.topics ?? [];
+    const topicUnlockedList = computeTopicUnlockedList(rawTopics, strictMode && unlocked);
+    const sectionTestUnlocked = unlocked && computeSectionTestUnlocked(rawTopics, strictMode);
+
+    const topics: SkillTreeTopicNode[] = rawTopics.map((topic, tIdx) => {
+      const tUnlocked = unlocked && (topicUnlockedList[tIdx] ?? true);
+      const prevTopic = tIdx > 0 ? rawTopics[tIdx - 1] : null;
+      const tState = resolveSkillState(topic.status, topic.testStatus, tUnlocked);
+      totalTopics += 1;
+      if (topic.status === '🟢' || isTestPassedStatus(topic.testStatus)) {
+        completedTopics += 1;
+      }
+      return {
+        topic,
+        unlocked: tUnlocked,
+        state: tState,
+        prerequisiteLabel: !tUnlocked
+          ? !unlocked && prevSection
+            ? `Требуется сдать тест раздела «${prevSection.title}»`
+            : prevTopic
+              ? `Требуется сдать тест темы «${prevTopic.title}»`
+              : 'Требуется пройти предыдущий этап'
+          : null,
+      };
+    });
+
+    return {
+      section,
+      unlocked,
+      state: resolveSkillState(section.status, section.testStatus, unlocked),
+      sectionTestUnlocked,
+      prerequisiteLabel:
+        !unlocked && prevSection ? `Сначала сдайте тест раздела «${prevSection.title}»` : null,
+      topics,
+    };
+  });
+
+  return {
+    sections,
+    courseTestUnlocked,
+    completedTopics,
+    totalTopics,
+  };
+}
+
+export interface CourseSearchHit {
+  id: string;
+  kind: 'topic' | 'block' | 'question';
+  topicId: number;
+  topicTitle: string;
+  sectionId: number;
+  sectionTitle: string;
+  blockIndex: number;
+  questionIndex?: number;
+  title: string;
+  snippet: string;
+  unlocked: boolean;
+}
+
+export function extractSearchSnippet(text: string, query: string, maxLen = 135): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+  if (clean.length <= maxLen) return clean;
+  const idx = clean.toLowerCase().indexOf(query.trim().toLowerCase());
+  if (idx === -1) return `${clean.slice(0, maxLen - 1)}…`;
+  const half = Math.floor((maxLen - query.trim().length) / 2);
+  const start = Math.max(0, idx - half);
+  const end = Math.min(clean.length, start + maxLen);
+  const prefix = start > 0 ? '…' : '';
+  const suffix = end < clean.length ? '…' : '';
+  return `${prefix}${clean.slice(start, end)}${suffix}`;
+}
+
+export function searchCourseMaterials(
+  topics: readonly TopicStudy[],
+  query: string,
+  unlockedTopicIds?: ReadonlySet<number>,
+  limit = 40
+): CourseSearchHit[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const hits: CourseSearchHit[] = [];
+
+  for (const topic of topics) {
+    const unlocked = unlockedTopicIds ? unlockedTopicIds.has(topic.id) : true;
+    const topicText = `${topic.title} ${topic.description || ''}`.toLowerCase();
+    if (topicText.includes(q)) {
+      hits.push({
+        id: `topic-${topic.id}`,
+        kind: 'topic',
+        topicId: topic.id,
+        topicTitle: topic.title,
+        sectionId: topic.sectionId,
+        sectionTitle: topic.sectionTitle,
+        blockIndex: 0,
+        title: topic.title,
+        snippet: extractSearchSnippet(topic.description || topic.title, query),
+        unlocked,
+      });
+    }
+
+    for (let bIdx = 0; bIdx < topic.blocks.length; bIdx++) {
+      const block = topic.blocks[bIdx];
+      if (block.textContent && block.textContent.toLowerCase().includes(q)) {
+        hits.push({
+          id: `block-${block.id}`,
+          kind: 'block',
+          topicId: topic.id,
+          topicTitle: topic.title,
+          sectionId: topic.sectionId,
+          sectionTitle: topic.sectionTitle,
+          blockIndex: bIdx,
+          title: `Блок ${bIdx + 1} · ${topic.title}`,
+          snippet: extractSearchSnippet(block.textContent, query),
+          unlocked,
+        });
+      }
+
+      for (let qIdx = 0; qIdx < block.questions.length; qIdx++) {
+        const question = block.questions[qIdx];
+        const optJoined = question.options.map((o) => o.text).join(' | ');
+        const haystack = `${question.text} ${optJoined}`.toLowerCase();
+        if (haystack.includes(q)) {
+          const matchedSource = question.text.toLowerCase().includes(q)
+            ? question.text
+            : `${question.text} — ${optJoined}`;
+          hits.push({
+            id: `question-${question.id}`,
+            kind: 'question',
+            topicId: topic.id,
+            topicTitle: topic.title,
+            sectionId: topic.sectionId,
+            sectionTitle: topic.sectionTitle,
+            blockIndex: bIdx,
+            questionIndex: qIdx,
+            title: `Вопрос ${qIdx + 1} · Блок ${bIdx + 1}`,
+            snippet: extractSearchSnippet(matchedSource, query),
+            unlocked,
+          });
+        }
+      }
+      if (hits.length >= limit) break;
+    }
+    if (hits.length >= limit) break;
+  }
+
+  return hits.slice(0, limit);
+}
+
+export function applyTwinQuestionsToTest(
+  questions: readonly QuestionItem[],
+  twinByProtoId: Readonly<Record<number, QuestionTwinVariant>>,
+  opts?: { ratio?: number; seed?: number }
+): { questions: QuestionItem[]; twinCount: number } {
+  const ratio = opts?.ratio ?? 0.5;
+  const candidateIndices: number[] = [];
+  questions.forEach((q, idx) => {
+    if (q.twin || twinByProtoId[q.id]) {
+      candidateIndices.push(idx);
+    }
+  });
+  if (candidateIndices.length === 0) {
+    return { questions: [...questions], twinCount: 0 };
+  }
+
+  const targetCount = Math.min(
+    candidateIndices.length,
+    Math.max(1, Math.round(questions.length * ratio))
+  );
+
+  let orderedIndices = [...candidateIndices];
+  if (typeof opts?.seed === 'number') {
+    const offset = Math.abs(opts.seed) % orderedIndices.length;
+    orderedIndices = [...orderedIndices.slice(offset), ...orderedIndices.slice(0, offset)];
+  } else {
+    orderedIndices = shuffleArray(orderedIndices);
+  }
+  const chosenSet = new Set(orderedIndices.slice(0, targetCount));
+
+  let twinCount = 0;
+  const result = questions.map((orig, idx) => {
+    if (!chosenSet.has(idx)) return orig;
+    const twin = orig.twin ?? twinByProtoId[orig.id];
+    if (!twin) return orig;
+    twinCount += 1;
+    return {
+      ...orig,
+      id: twin.id,
+      text: twin.text,
+      options: twin.options,
+      prototypeQuestionId: orig.id,
+    };
+  });
+
+  return { questions: result, twinCount };
+}
+
+export function resolvePrototypeQuestion(
+  question: QuestionItem,
+  prototypeMap?: Readonly<Record<number, QuestionItem>>
+): QuestionItem {
+  if (question.prototypeQuestionId != null && prototypeMap?.[question.prototypeQuestionId]) {
+    return prototypeMap[question.prototypeQuestionId];
+  }
+  return question;
+}
+
+
+
