@@ -2,6 +2,7 @@ package com.lbt.telegram_learning_bot.service;
 
 import com.itextpdf.kernel.pdf.PdfDocument;
 import com.itextpdf.kernel.pdf.PdfReader;
+import com.itextpdf.kernel.pdf.canvas.parser.PdfTextExtractor;
 import com.lbt.telegram_learning_bot.entity.*;
 import com.lbt.telegram_learning_bot.repository.*;
 import com.lbt.telegram_learning_bot.service.cloud.CloudStorageFacade;
@@ -44,13 +45,19 @@ class PdfGenerationTest {
         Topic topic = section.getTopics().get(0);
 
         byte[] topicPdf = generator.generateTopicPdf(topic, "Иван Иванов", true);
-        assertValidPdf(topicPdf, 2);
+        String topicText = assertValidPdf(topicPdf, 2);
+        assertThat(topicText).contains("1. Инкапсуляция");
+        assertThat(topicText).contains("2. Рекурсия");
+        assertThat(topicText).doesNotContain("Формулировка-двойник для теста");
 
         byte[] sectionPdf = generator.generateSectionPdf(section, "Иван Иванов", true);
         assertValidPdf(sectionPdf, 3);
 
         byte[] coursePdf = generator.generateCoursePdf(course, "Иван Иванов", true);
-        assertValidPdf(coursePdf, 3);
+        String courseText = assertValidPdf(coursePdf, 3);
+        assertThat(courseText).contains("1. Инкапсуляция");
+        assertThat(courseText).contains("2. Рекурсия");
+        assertThat(courseText).doesNotContain("Формулировка-двойник для теста");
     }
 
     @Test
@@ -77,17 +84,22 @@ class PdfGenerationTest {
         assertValidPdf(statsPdf, 1);
     }
 
-    private void assertValidPdf(byte[] bytes, int minPages) throws Exception {
+    private String assertValidPdf(byte[] bytes, int minPages) throws Exception {
         assertThat(bytes).isNotNull();
         assertThat(bytes.length).isGreaterThan(500);
         assertThat(new String(bytes, 0, 5, StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
         assertThat(new String(bytes, StandardCharsets.ISO_8859_1)).containsOnlyOnce("%PDF-");
 
+        StringBuilder extracted = new StringBuilder();
         try (PdfReader reader = new PdfReader(new ByteArrayInputStream(bytes));
              PdfDocument doc = new PdfDocument(reader)) {
             assertThat(doc.getNumberOfPages()).isGreaterThanOrEqualTo(minPages);
             assertThat(reader.hasRebuiltXref()).isFalse();
+            for (int p = 1; p <= doc.getNumberOfPages(); p++) {
+                extracted.append(PdfTextExtractor.getTextFromPage(doc.getPage(p))).append('\n');
+            }
         }
+        return extracted.toString();
     }
 
     private Course buildSampleCourse() {
@@ -103,11 +115,21 @@ class PdfGenerationTest {
         q.setOrderIndex(0);
         q.setAnswerOptions(List.of(o1, o2));
 
+        AnswerOption t1 = new AnswerOption();
+        t1.setId(3L); t1.setText("Сокрытие состояния"); t1.setIsCorrect(true); t1.setOrderIndex(0);
+        Question twin = new Question();
+        twin.setId(11L);
+        twin.setText("Формулировка-двойник для теста");
+        twin.setExplanation("Пояснение двойника.");
+        twin.setOrderIndex(1);
+        twin.setPrototypeQuestion(q);
+        twin.setAnswerOptions(List.of(t1));
+
         Block block = new Block();
         block.setId(20L);
         block.setTextContent("Объектно-ориентированное программирование (ООП) строится на классах и объектах.");
         block.setOrderIndex(0);
-        block.setQuestions(List.of(q));
+        block.setQuestions(List.of(q, twin));
 
         Topic topic = new Topic();
         topic.setId(30L);

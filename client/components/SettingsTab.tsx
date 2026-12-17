@@ -204,7 +204,7 @@ export function SettingsTab({
           <NeonIcon name="download" color="green" size={16} />
           <div className="flex-1">
             <div className="text-sm font-medium text-[#e8ecf3]">Включать вопросы в PDF-конспекты</div>
-            <div className="text-xs text-[#8b94a8]">Добавлять блок вопросов и правильных ответов при экспорте</div>
+            <div className="text-xs text-[#8b94a8]">Добавлять вопросы, все варианты ответов и пояснения при экспорте</div>
           </div>
           <input
             type="checkbox"

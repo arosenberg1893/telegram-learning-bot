@@ -531,7 +531,14 @@ export function CoursesTab({
           const unlocked = computeSectionUnlockedList(cDetail.sections, true);
           const idx = cDetail.sections.findIndex((s) => s.id === sectionId);
           if (idx >= 0 && !unlocked[idx]) {
-            onNotify('Сначала сдайте итоговый тест предыдущего раздела');
+            const hasUnpassedPrior = cDetail.sections
+              .slice(0, idx)
+              .some((s) => (s.questionCount ?? 0) > 0 && s.testStatus !== '🟡' && s.testStatus !== '🟢');
+            onNotify(
+              hasUnpassedPrior
+                ? 'Сначала сдайте итоговый тест предыдущего раздела'
+                : 'Предыдущий раздел курса ещё не заполнен'
+            );
             if (!updateHash) {
               syncHash(`#course/${detail.courseId}`);
               setView({ kind: 'course', course: cDetail });
@@ -738,12 +745,30 @@ export function CoursesTab({
       if (kind === 'SECTION') {
         const secForCheck = sectionCtx?.id === id ? sectionCtx : await ensureSectionCtx(id);
         if (strict && secForCheck && !computeSectionTestUnlocked(secForCheck.topics, true)) {
-          onNotify('Сначала сдайте итоговые тесты всех тем раздела');
+          const hasQuestions = secForCheck.topics.some((t) => t.questionCount > 0);
+          onNotify(
+            hasQuestions
+              ? 'Сначала сдайте итоговые тесты всех тем раздела'
+              : 'В этом разделе пока нет вопросов для итогового теста'
+          );
           return;
         }
       } else if (kind === 'COURSE') {
         if (strict && courseForCheck && !computeCourseTestUnlocked(courseForCheck.sections, true)) {
-          onNotify('Сначала сдайте итоговые тесты всех разделов курса');
+          const hasQuestions = courseForCheck.sections.some((s) => (s.questionCount ?? 0) > 0);
+          const hasEmptySection = courseForCheck.sections.some((s) => s.topicCount === 0);
+          const hasUnpassedSection = courseForCheck.sections.some(
+            (s) => (s.questionCount ?? 0) > 0 && s.testStatus !== '🟡' && s.testStatus !== '🟢'
+          );
+          onNotify(
+            !hasQuestions
+              ? 'В курсе пока нет вопросов для итогового теста'
+              : hasUnpassedSection
+                ? 'Сначала сдайте итоговые тесты всех разделов курса'
+                : hasEmptySection
+                  ? 'Курс ещё заполняется: не все разделы готовы к итоговому тесту'
+                  : 'Сначала сдайте итоговые тесты всех разделов курса'
+          );
           return;
         }
       }
@@ -2075,15 +2100,13 @@ export function CoursesTab({
                                       }
                                     }}
                                   >
-                                    <span className="font-mono text-[11px] text-[#8b94a8] min-w-[16px] text-center tabular-nums shrink-0">
+                                    <span className="hidden sm:inline-flex items-center justify-center font-mono text-[10px] font-semibold text-[#8b94a8] bg-[#121620] border border-[#2a3040] rounded px-1.5 py-0.5 shrink-0 shadow-inner">
+                                      {optIdx + 1}
+                                    </span>
+                                    <span className="sm:hidden font-mono text-[11px] text-[#8b94a8] min-w-[16px] text-center tabular-nums shrink-0">
                                       {optIdx + 1}.
                                     </span>
                                     <span className="whitespace-pre-wrap flex-1">{opt.text}</span>
-                                    {!answered && optIdx < 9 && (
-                                      <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-[#141822] text-[#8b94a8] border border-[#2a3040] shadow-sm ml-2 shrink-0">
-                                        {optIdx + 1}
-                                      </kbd>
-                                    )}
                                   </button>
                                 );
                               })}

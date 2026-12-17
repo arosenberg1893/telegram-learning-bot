@@ -50,7 +50,7 @@ import java.util.List;
  *   - Заголовки разделов: акцентный цвет, горизонтальная линия снизу.
  *   - Заголовки тем: тёмный, вертикальная полоса слева.
  *   - Описания и тела: выравнивание по ширине, отступ первой строки, без пустых строк.
- *   - Вопросы: светло-серый фон, левая полоса, зелёный правильный ответ.
+ *   - Вопросы: светло-серый фон, левая полоса, все варианты ответа с отметкой верного (вопросы-двойники не выводятся).
  *   - Оглавление: точечный заполнитель (DottedLine), кликабельные заголовки.
  */
 @Slf4j
@@ -411,8 +411,12 @@ public class MaterialPdfGenerator {
         for (BlockImage img : blockImageRepository.findByBlockIdOrderByOrderIndexAsc(block.getId())) {
             addImageToDoc(doc, font, img.getFilePath(), img.getDescription());
         }
-        if (includeQuestions) {
-            List<Question> qs = block.getQuestions();   // ← вместо обращения к репозиторию
+        if (includeQuestions && block.getQuestions() != null) {
+            List<Question> qs = block.getQuestions().stream()
+                    .filter(q -> q.getPrototypeQuestion() == null)
+                    .sorted(Comparator.comparing(Question::getOrderIndex, Comparator.nullsLast(Comparator.naturalOrder()))
+                            .thenComparing(Question::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                    .toList();
             for (Question q : qs) renderQuestion(doc, font, q);
         }
     }
@@ -432,18 +436,47 @@ public class MaterialPdfGenerator {
             addImageToDiv(box, font, img.getFilePath(), img.getDescription());
         }
 
-        if (q.getAnswerOptions() != null) {
-            String correct = q.getAnswerOptions().stream()
-                    .filter(AnswerOption::getIsCorrect).map(AnswerOption::getText)
-                    .findFirst().orElse("(не указан)");
-            box.add(new Paragraph("✔ Правильный ответ: " + correct)
-                    .setFont(font).setFontSize(10).setFontColor(C_CORRECT).setItalic()
-                    .setMarginTop(2).setMarginBottom(1));
+        if (q.getAnswerOptions() != null && !q.getAnswerOptions().isEmpty()) {
+            List<AnswerOption> options = q.getAnswerOptions().stream()
+                    .sorted(Comparator.comparing(AnswerOption::getOrderIndex, Comparator.nullsLast(Comparator.naturalOrder()))
+                            .thenComparing(AnswerOption::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                    .toList();
+
+            boolean hasCorrect = false;
+            for (int i = 0; i < options.size(); i++) {
+                AnswerOption opt = options.get(i);
+                boolean isCorrect = Boolean.TRUE.equals(opt.getIsCorrect());
+                if (isCorrect) hasCorrect = true;
+                String optText = opt.getText() != null ? opt.getText() : "";
+                String line = (i + 1) + ". " + optText + (isCorrect ? "  ✔ (верный ответ)" : "");
+                Paragraph optPara = new Paragraph(line)
+                        .setFont(font)
+                        .setFontSize(10)
+                        .setFontColor(isCorrect ? C_CORRECT : C_BODY)
+                        .setMarginLeft(8)
+                        .setMarginTop(1)
+                        .setMarginBottom(1);
+                if (isCorrect) {
+                    optPara.setBold();
+                }
+                box.add(optPara);
+            }
+
+            if (!hasCorrect) {
+                box.add(new Paragraph("✔ Правильный ответ: (не указан)")
+                        .setFont(font).setFontSize(10).setFontColor(C_CORRECT).setItalic()
+                        .setMarginTop(2).setMarginBottom(1));
+            }
             if (hasText(q.getExplanation())) {
                 box.add(new Paragraph("Пояснение: " + q.getExplanation())
                         .setFont(font).setFontSize(10).setFontColor(C_BODY).setItalic()
-                        .setTextAlignment(TextAlignment.JUSTIFIED));
+                        .setTextAlignment(TextAlignment.JUSTIFIED)
+                        .setMarginTop(3));
             }
+        } else if (hasText(q.getExplanation())) {
+            box.add(new Paragraph("Пояснение: " + q.getExplanation())
+                    .setFont(font).setFontSize(10).setFontColor(C_BODY).setItalic()
+                    .setTextAlignment(TextAlignment.JUSTIFIED));
         }
         doc.add(box);
     }

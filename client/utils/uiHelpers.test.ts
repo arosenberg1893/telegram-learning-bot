@@ -71,7 +71,11 @@ test('sanitizeToastMessage and detectToastTone strip redundant icons and classif
   assert.equal(detectToastTone('Верно!'), 'success');
   assert.equal(detectToastTone('Блок 1 пройден! Переход к Блоку 2'), 'success');
   assert.equal(detectToastTone('Настройки сохранены'), 'success');
+  assert.equal(detectToastTone('5 без единой ошибки! Превосходно 👑'), 'success');
+  assert.equal(detectToastTone('3 в ряд! Отличная концентрация 🔥'), 'success');
+  assert.equal(detectToastTone('4 подряд! В состоянии потока 🚀'), 'success');
   assert.equal(detectToastTone('Ошибка загрузки курсов'), 'error');
+  assert.equal(detectToastTone('Тест не засчитан: допущено 3 ошибки'), 'error');
   assert.equal(detectToastTone('Неверный код или срок истёк'), 'error');
   assert.equal(detectToastTone('PDF доступен при подключении к серверу'), 'warn');
   assert.equal(detectToastTone('Код сформирован'), 'info');
@@ -149,6 +153,41 @@ test('strict mode unlocks topics, section test, sections, and course test by pas
   assert.equal(computeCourseTestUnlocked(sections, true), false);
   assert.equal(computeCourseTestUnlocked([sections[0], { questionCount: 5, testStatus: '🟢' }], true), true);
   assert.equal(computeCourseTestUnlocked(sections, false), true);
+});
+
+test('strict mode cumulatively locks unfilled empty sections and topics when an earlier section test is not passed', () => {
+  // Section 1 has unpassed test, Sections 2..3 are empty skeletons, Section 4 has questions:
+  // ALL sections after Section 1 must remain locked!
+  const partialCourseSections = [
+    { topicCount: 2, questionCount: 10, testStatus: '⚪' },
+    { topicCount: 0, questionCount: 0, testStatus: '⚪' },
+    { topicCount: 0, questionCount: 0, testStatus: '⚪' },
+    { topicCount: 1, questionCount: 5, testStatus: '⚪' },
+  ];
+  assert.deepEqual(computeSectionUnlockedList(partialCourseSections, true), [true, false, false, false]);
+  assert.equal(computeCourseTestUnlocked(partialCourseSections, true), false);
+
+  // Even if Section 1 is passed, unfilled skeleton Section 2 (topicCount: 0) blocks Section 3 and final course test
+  const passedFirstThenSkeleton = [
+    { topicCount: 2, questionCount: 10, testStatus: '🟢' },
+    { topicCount: 0, questionCount: 0, testStatus: '⚪' },
+    { topicCount: 1, questionCount: 5, testStatus: '⚪' },
+  ];
+  assert.deepEqual(computeSectionUnlockedList(passedFirstThenSkeleton, true), [true, true, false]);
+  assert.equal(computeCourseTestUnlocked(passedFirstThenSkeleton, true), false);
+
+  // All-empty course/section cannot unlock section/course tests in strict mode
+  assert.equal(computeSectionTestUnlocked([], true), false);
+  assert.equal(computeSectionTestUnlocked([{ questionCount: 0, blockCount: 0, testStatus: '⚪' }], true), false);
+  assert.equal(computeCourseTestUnlocked([{ topicCount: 0, questionCount: 0, testStatus: '⚪' }], true), false);
+
+  // Cumulative lock for topics with an intermediate 0-question topic
+  const partialTopics = [
+    { questionCount: 3, blockCount: 1, testStatus: '⚪' },
+    { questionCount: 0, blockCount: 1, testStatus: '⚪' },
+    { questionCount: 3, blockCount: 1, testStatus: '⚪' },
+  ];
+  assert.deepEqual(computeTopicUnlockedList(partialTopics, true), [true, false, false]);
 });
 
 test('computeLearningStatusEmoji returns red below 50% correct or failed test, and green only at 100% with test passed', () => {

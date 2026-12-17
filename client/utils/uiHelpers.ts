@@ -65,10 +65,16 @@ export function sanitizeToastMessage(message: string): string {
 
 export function detectToastTone(message: string): ToastTone {
   const m = message.toLowerCase();
+  const isZeroMistakesSuccess =
+    m.includes('без единой ошибки') ||
+    m.includes('без ошибок') ||
+    m.includes('ошибок нет') ||
+    m.includes('все ошибки отработаны');
+
   if (
     m.includes('❌') ||
     m.includes('✕') ||
-    m.includes('ошибк') ||
+    (!isZeroMistakesSuccess && m.includes('ошибк')) ||
     m.includes('не удал') ||
     m.includes('неверн') ||
     m.includes('отключ') ||
@@ -91,9 +97,16 @@ export function detectToastTone(message: string): ToastTone {
     return 'warn';
   }
   if (
+    isZeroMistakesSuccess ||
     m.includes('✓') ||
     m.includes('✅') ||
+    m.includes('🔥') ||
+    m.includes('🚀') ||
+    m.includes('⚡') ||
+    m.includes('👑') ||
     m.includes('верно') ||
+    m.includes('превосходно') ||
+    m.includes('мастерство') ||
     m.includes('сохран') ||
     m.includes('успеш') ||
     m.includes('выполнен') ||
@@ -188,46 +201,70 @@ export function computeBlockUnlockedList<T extends { id: number; questions: { id
   return unlocked;
 }
 
-export function computeTopicUnlockedList<T extends { questionCount: number; testStatus: string }>(
-  topics: readonly T[],
-  strictMode: boolean
-): boolean[] {
+function isTopicSatisfiedForNext(topic: {
+  questionCount: number;
+  testStatus: string;
+  blockCount?: number;
+}): boolean {
+  if (typeof topic.blockCount === 'number' && topic.blockCount === 0) return false;
+  return topic.questionCount === 0 || isTestPassedStatus(topic.testStatus);
+}
+
+function isSectionSatisfiedForNext(section: {
+  questionCount?: number;
+  topicCount?: number;
+  testStatus: string;
+}): boolean {
+  if (typeof section.topicCount === 'number' && section.topicCount === 0) return false;
+  return (section.questionCount ?? 0) === 0 || isTestPassedStatus(section.testStatus);
+}
+
+export function computeTopicUnlockedList<
+  T extends { questionCount: number; testStatus: string; blockCount?: number }
+>(topics: readonly T[], strictMode: boolean): boolean[] {
   if (topics.length === 0) return [];
   if (!strictMode) return topics.map(() => true);
-  return topics.map((_, idx) => {
-    if (idx === 0) return true;
-    const prev = topics[idx - 1];
-    return prev.questionCount === 0 || isTestPassedStatus(prev.testStatus);
-  });
+  const unlocked: boolean[] = [];
+  let canUnlockNext = true;
+  for (let i = 0; i < topics.length; i++) {
+    const canOpen = i === 0 ? true : canUnlockNext;
+    unlocked.push(canOpen);
+    canUnlockNext = canOpen && isTopicSatisfiedForNext(topics[i]);
+  }
+  return unlocked;
 }
 
-export function computeSectionTestUnlocked<T extends { questionCount: number; testStatus: string }>(
-  topics: readonly T[],
-  strictMode: boolean
-): boolean {
+export function computeSectionTestUnlocked<
+  T extends { questionCount: number; testStatus: string; blockCount?: number }
+>(topics: readonly T[], strictMode: boolean): boolean {
   if (!strictMode) return true;
-  return topics.every((t) => t.questionCount === 0 || isTestPassedStatus(t.testStatus));
+  const hasQuestions = topics.some((t) => t.questionCount > 0);
+  if (!hasQuestions) return false;
+  return topics.every((t) => isTopicSatisfiedForNext(t));
 }
 
-export function computeSectionUnlockedList<T extends { questionCount?: number; testStatus: string }>(
-  sections: readonly T[],
-  strictMode: boolean
-): boolean[] {
+export function computeSectionUnlockedList<
+  T extends { questionCount?: number; topicCount?: number; testStatus: string }
+>(sections: readonly T[], strictMode: boolean): boolean[] {
   if (sections.length === 0) return [];
   if (!strictMode) return sections.map(() => true);
-  return sections.map((_, idx) => {
-    if (idx === 0) return true;
-    const prev = sections[idx - 1];
-    return (prev.questionCount ?? 0) === 0 || isTestPassedStatus(prev.testStatus);
-  });
+  const unlocked: boolean[] = [];
+  let canUnlockNext = true;
+  for (let i = 0; i < sections.length; i++) {
+    const canOpen = i === 0 ? true : canUnlockNext;
+    unlocked.push(canOpen);
+    canUnlockNext = canOpen && isSectionSatisfiedForNext(sections[i]);
+  }
+  return unlocked;
 }
 
-export function computeCourseTestUnlocked<T extends { questionCount?: number; testStatus: string }>(
-  sections: readonly T[],
-  strictMode: boolean
-): boolean {
+export function computeCourseTestUnlocked<
+  T extends { questionCount?: number; topicCount?: number; testStatus: string }
+>(sections: readonly T[], strictMode: boolean): boolean {
   if (!strictMode) return true;
-  return sections.every((s) => (s.questionCount ?? 0) === 0 || isTestPassedStatus(s.testStatus));
+  const hasQuestions = sections.some((s) => (s.questionCount ?? 0) > 0);
+  if (!hasQuestions) return false;
+  return sections.every((s) => isSectionSatisfiedForNext(s));
 }
 
 export function computeLearningStatusEmoji({
@@ -856,18 +893,34 @@ export function buildCourseSkillTree(
   const courseTestUnlocked = computeCourseTestUnlocked(course.sections, strictMode);
   let completedTopics = 0;
   let totalTopics = 0;
+  let firstBlockingSection: SectionSummary | null = null;
 
   const sections: SkillTreeSectionNode[] = course.sections.map((section, sIdx) => {
     const unlocked = sectionUnlockedList[sIdx] ?? true;
-    const prevSection = sIdx > 0 ? course.sections[sIdx - 1] : null;
+    const blockingSec = !unlocked ? firstBlockingSection : null;
+    if (!firstBlockingSection && strictMode && !isSectionSatisfiedForNext(section)) {
+      firstBlockingSection = section;
+    }
+
     const detail = sectionsById[section.id];
     const rawTopics = detail?.topics ?? [];
     const topicUnlockedList = computeTopicUnlockedList(rawTopics, strictMode && unlocked);
     const sectionTestUnlocked = unlocked && computeSectionTestUnlocked(rawTopics, strictMode);
+    let firstBlockingTopic: TopicSummary | null = null;
+
+    const secBlockReason = blockingSec
+      ? blockingSec.topicCount === 0
+        ? `Раздел «${blockingSec.title}» ещё не заполнен`
+        : `Сначала сдайте тест раздела «${blockingSec.title}»`
+      : null;
 
     const topics: SkillTreeTopicNode[] = rawTopics.map((topic, tIdx) => {
       const tUnlocked = unlocked && (topicUnlockedList[tIdx] ?? true);
-      const prevTopic = tIdx > 0 ? rawTopics[tIdx - 1] : null;
+      const blockingTopic = unlocked && !tUnlocked ? firstBlockingTopic : null;
+      if (!firstBlockingTopic && strictMode && unlocked && !isTopicSatisfiedForNext(topic)) {
+        firstBlockingTopic = topic;
+      }
+
       const tState = resolveSkillState(topic.status, topic.testStatus, tUnlocked);
       totalTopics += 1;
       if (topic.status === '🟢' || isTestPassedStatus(topic.testStatus)) {
@@ -878,10 +931,14 @@ export function buildCourseSkillTree(
         unlocked: tUnlocked,
         state: tState,
         prerequisiteLabel: !tUnlocked
-          ? !unlocked && prevSection
-            ? `Требуется сдать тест раздела «${prevSection.title}»`
-            : prevTopic
-              ? `Требуется сдать тест темы «${prevTopic.title}»`
+          ? blockingSec
+            ? blockingSec.topicCount === 0
+              ? `Раздел «${blockingSec.title}» ещё не заполнен`
+              : `Требуется сдать тест раздела «${blockingSec.title}»`
+            : blockingTopic
+              ? blockingTopic.blockCount === 0
+                ? `Тема «${blockingTopic.title}» ещё не заполнена`
+                : `Требуется сдать тест темы «${blockingTopic.title}»`
               : 'Требуется пройти предыдущий этап'
           : null,
       };
@@ -892,8 +949,7 @@ export function buildCourseSkillTree(
       unlocked,
       state: resolveSkillState(section.status, section.testStatus, unlocked),
       sectionTestUnlocked,
-      prerequisiteLabel:
-        !unlocked && prevSection ? `Сначала сдайте тест раздела «${prevSection.title}»` : null,
+      prerequisiteLabel: secBlockReason,
       topics,
     };
   });
