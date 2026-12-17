@@ -66,19 +66,21 @@ public class CourseImportService {
             Section section = new Section();
             section.setCourse(course);
             section.setTitle(secDto.getTitle());
-            section.setDescription(secDto.getDescription());
+            section.setDescription(secDto.getDescription() != null ? secDto.getDescription() : "");
             section.setOrderIndex(sectionOrder++);
             section = sectionRepository.save(section);
 
-            int topicOrder = 0;
-            for (TopicImportDto topicDto : secDto.getTopics()) {
-                Topic topic = new Topic();
-                topic.setSection(section);
-                topic.setTitle(topicDto.getTitle());
-                topic.setDescription(topicDto.getDescription());
-                topic.setOrderIndex(topicOrder++);
-                topic = topicRepository.save(topic);
-                createBlocksForTopic(topic, topicDto.getBlocks(), null);
+            if (secDto.getTopics() != null) {
+                int topicOrder = 0;
+                for (TopicImportDto topicDto : secDto.getTopics()) {
+                    Topic topic = new Topic();
+                    topic.setSection(section);
+                    topic.setTitle(topicDto.getTitle());
+                    topic.setDescription(topicDto.getDescription() != null ? topicDto.getDescription() : "");
+                    topic.setOrderIndex(topicOrder++);
+                    topic = topicRepository.save(topic);
+                    createBlocksForTopic(topic, topicDto.getBlocks(), null);
+                }
             }
         }
         return course;
@@ -147,15 +149,17 @@ public class CourseImportService {
         newSection.setOrderIndex(existingSection.getOrderIndex());
         newSection = sectionRepository.save(newSection);
 
-        int topicOrder = 0;
-        for (TopicImportDto topicDto : dto.getTopics()) {
-            Topic topic = new Topic();
-            topic.setSection(newSection);
-            topic.setTitle(topicDto.getTitle());
-            topic.setDescription(topicDto.getDescription());
-            topic.setOrderIndex(topicOrder++);
-            topic = topicRepository.save(topic);
-            createBlocksForTopic(topic, topicDto.getBlocks(), null);
+        if (dto.getTopics() != null) {
+            int topicOrder = 0;
+            for (TopicImportDto topicDto : dto.getTopics()) {
+                Topic topic = new Topic();
+                topic.setSection(newSection);
+                topic.setTitle(topicDto.getTitle());
+                topic.setDescription(topicDto.getDescription() != null ? topicDto.getDescription() : "");
+                topic.setOrderIndex(topicOrder++);
+                topic = topicRepository.save(topic);
+                createBlocksForTopic(topic, topicDto.getBlocks(), null);
+            }
         }
 
         return newSection;
@@ -545,12 +549,10 @@ public class CourseImportService {
         }
         if (sec.getTitle() == null || sec.getTitle().trim().isEmpty())
             errors.add(prefix + ": название раздела не может быть пустым");
-        if (sec.getTopics() == null || sec.getTopics().isEmpty()) {
-            errors.add(prefix + ": раздел должен содержать хотя бы одну тему");
-            return;
-        }
-        for (int t = 0; t < sec.getTopics().size(); t++) {
-            validateTopicTree(prefix + ", тема " + (t + 1), sec.getTopics().get(t), errors);
+        if (sec.getTopics() != null && !sec.getTopics().isEmpty()) {
+            for (int t = 0; t < sec.getTopics().size(); t++) {
+                validateTopicTree(prefix + ", тема " + (t + 1), sec.getTopics().get(t), errors);
+            }
         }
     }
 

@@ -219,6 +219,11 @@ export const api = {
     }),
   adminDeleteCourse: (courseId: number) =>
     request<{ deleted: boolean }>(`/api/admin/courses/${courseId}`, { method: 'DELETE' }),
+  adminCreateSection: (courseId: number, title: string, description: string) =>
+    request<{ id: number; title: string }>(`/api/admin/courses/${courseId}/sections`, {
+      method: 'POST',
+      body: JSON.stringify({ title, description }),
+    }),
   adminUpdateSection: (sectionId: number, title: string, description: string) =>
     request<{ id: number; title: string }>(`/api/admin/sections/${sectionId}`, {
       method: 'PUT',

@@ -310,4 +310,40 @@ class CourseImportServiceTest {
             return list.size() == 4;
         }));
     }
+
+    @Test
+    @DisplayName("importCourse успешно импортирует рыбу курса с разделами без тем")
+    void importCourseAllowsSkeletonWithoutTopics() {
+        SectionImportDto sec1 = new SectionImportDto();
+        sec1.setTitle("Раздел 1");
+        sec1.setDescription("Описание 1");
+        sec1.setTopics(List.of());
+
+        SectionImportDto sec2 = new SectionImportDto();
+        sec2.setTitle("Раздел 2");
+        sec2.setDescription("Описание 2");
+        sec2.setTopics(null);
+
+        CourseImportDto dto = new CourseImportDto();
+        dto.setTitle("Рыба курса");
+        dto.setDescription("Каркас для постепенного наполнения");
+        dto.setSections(List.of(sec1, sec2));
+
+        when(courseRepository.save(any(Course.class))).thenAnswer(inv -> {
+            Course c = inv.getArgument(0);
+            c.setId(100L);
+            return c;
+        });
+        when(sectionRepository.save(any(Section.class))).thenAnswer(inv -> {
+            Section s = inv.getArgument(0);
+            s.setId(200L);
+            return s;
+        });
+
+        Course result = service.importCourse(dto);
+        assertThat(result.getId()).isEqualTo(100L);
+        assertThat(result.getTitle()).isEqualTo("Рыба курса");
+        verify(sectionRepository, times(2)).save(any(Section.class));
+        verify(topicRepository, never()).save(any(Topic.class));
+    }
 }

@@ -152,6 +152,23 @@ public class AdminWebController {
         return Map.of("deleted", true);
     }
 
+    @PostMapping("/courses/{courseId}/sections")
+    public Map<String, Object> createSection(@PathVariable Long courseId, @RequestBody UpdateNameDescRequest req) {
+        Course course = courseRepository.findById(courseId)
+                .orElseThrow(() -> new NoSuchElementException("Курс не найден"));
+        if (req == null || req.title() == null || req.title().isBlank()) {
+            throw new IllegalArgumentException("Название раздела не может быть пустым");
+        }
+        int nextOrder = sectionRepository.findByCourseIdOrderByOrderIndexAsc(courseId).size();
+        Section section = new Section();
+        section.setCourse(course);
+        section.setTitle(req.title().trim());
+        section.setDescription(req.description() != null ? req.description() : "");
+        section.setOrderIndex(nextOrder);
+        section = sectionRepository.save(section);
+        return Map.of("id", section.getId(), "title", section.getTitle());
+    }
+
     @PutMapping("/sections/{sectionId}")
     public Map<String, Object> updateSection(@PathVariable Long sectionId, @RequestBody UpdateNameDescRequest req) {
         if (req == null || req.title() == null || req.title().isBlank()) {
