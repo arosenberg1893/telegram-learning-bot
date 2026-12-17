@@ -12,11 +12,11 @@ import { StatsTab } from './components/StatsTab';
 import { PREVIEW_ADMIN_OVERVIEW, PREVIEW_RESUME, PREVIEW_SETTINGS, PREVIEW_STATS } from './previewData';
 import type { AdminOverview, AuthSession, ResumeStudyInfo, StatsData, UserSettingsData } from './types';
 import {
-  detectToastTone,
   loadStoredFocusMode,
   loadUserStreak,
-  sanitizeToastMessage,
+  resolveToastPresentation,
   saveStoredFocusMode,
+  type ToastPresentation,
   type ToastTone,
 } from './utils/uiHelpers';
 
@@ -57,14 +57,13 @@ export default function App() {
   } | null>(null);
   const [adminOverview, setAdminOverview] = useState<AdminOverview | null>(null);
   const [userSettings, setUserSettings] = useState<UserSettingsData>(PREVIEW_SETTINGS);
-  const [toast, setToast] = useState<{ message: string; tone: ToastTone } | null>(null);
+  const [toast, setToast] = useState<ToastPresentation | null>(null);
   const [focusMode, setFocusMode] = useState<boolean>(() => loadStoredFocusMode());
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [, setSidebarTick] = useState(0);
 
   const notify = useCallback((msg: string, tone?: ToastTone) => {
-    const clean = sanitizeToastMessage(msg);
-    setToast({ message: clean, tone: tone ?? detectToastTone(msg) });
+    setToast(resolveToastPresentation(msg, tone));
   }, []);
 
   const toggleFocusMode = useCallback(() => {
@@ -536,27 +535,7 @@ export default function App() {
 
       {toast && (
         <div className={`toast toast-${toast.tone}`} role="status" aria-live="polite">
-          <NeonIcon
-            name={
-              toast.tone === 'success'
-                ? 'check-circle'
-                : toast.tone === 'error'
-                  ? 'x-circle'
-                  : toast.tone === 'warn'
-                    ? 'alert'
-                    : 'zap'
-            }
-            color={
-              toast.tone === 'success'
-                ? 'green'
-                : toast.tone === 'error'
-                  ? 'red'
-                  : toast.tone === 'warn'
-                    ? 'amber'
-                    : 'cyan'
-            }
-            size={15}
-          />
+          <NeonIcon name={toast.icon} color={toast.iconColor} size={16} />
           <span>{toast.message}</span>
         </div>
       )}

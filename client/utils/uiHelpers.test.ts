@@ -20,6 +20,7 @@ import {
   calculateUpdatedStreak,
   groupMistakesByTopic,
   getComboCheerMessage,
+  resolveToastPresentation,
   computeNextSrsState,
   formatSrsIntervalLabel,
   buildCourseSkillTree,
@@ -64,21 +65,48 @@ const sampleCourses: CourseSummary[] = [
   },
 ];
 
-test('sanitizeToastMessage and detectToastTone strip redundant icons and classify messages', () => {
+test('sanitizeToastMessage, detectToastTone, and resolveToastPresentation strip all emojis and map neon icons', () => {
   assert.equal(sanitizeToastMessage('✓ Верно!'), 'Верно!');
-  assert.equal(sanitizeToastMessage('✅ Блок 1 пройден!'), 'Блок 1 пройден!');
+  assert.equal(sanitizeToastMessage('✅ Блок 1 пройден! 🎉'), 'Блок 1 пройден!');
   assert.equal(sanitizeToastMessage('❌ Ошибка входа'), 'Ошибка входа');
+  assert.equal(sanitizeToastMessage('5 без единой ошибки! Превосходно 👑'), '5 без единой ошибки! Превосходно');
+  assert.equal(sanitizeToastMessage('2 верно подряд! ⚡'), '2 верно подряд!');
+
   assert.equal(detectToastTone('Верно!'), 'success');
   assert.equal(detectToastTone('Блок 1 пройден! Переход к Блоку 2'), 'success');
   assert.equal(detectToastTone('Настройки сохранены'), 'success');
-  assert.equal(detectToastTone('5 без единой ошибки! Превосходно 👑'), 'success');
-  assert.equal(detectToastTone('3 в ряд! Отличная концентрация 🔥'), 'success');
-  assert.equal(detectToastTone('4 подряд! В состоянии потока 🚀'), 'success');
+  assert.equal(detectToastTone('5 без единой ошибки! Превосходно'), 'success');
+  assert.equal(detectToastTone('3 в ряд! Отличная концентрация'), 'success');
+  assert.equal(detectToastTone('4 подряд! В состоянии потока'), 'success');
   assert.equal(detectToastTone('Ошибка загрузки курсов'), 'error');
   assert.equal(detectToastTone('Тест не засчитан: допущено 3 ошибки'), 'error');
   assert.equal(detectToastTone('Неверный код или срок истёк'), 'error');
   assert.equal(detectToastTone('PDF доступен при подключении к серверу'), 'warn');
   assert.equal(detectToastTone('Код сформирован'), 'info');
+
+  const combo5 = resolveToastPresentation('5 без единой ошибки! Превосходно 👑');
+  assert.equal(combo5.message, '5 без единой ошибки! Превосходно');
+  assert.equal(combo5.tone, 'success');
+  assert.equal(combo5.icon, 'crown');
+  assert.equal(combo5.iconColor, 'amber');
+
+  const combo4 = resolveToastPresentation(getComboCheerMessage(4)!);
+  assert.equal(combo4.tone, 'success');
+  assert.equal(combo4.icon, 'rocket');
+  assert.equal(combo4.iconColor, 'cyan');
+
+  const combo3 = resolveToastPresentation(getComboCheerMessage(3)!);
+  assert.equal(combo3.tone, 'success');
+  assert.equal(combo3.icon, 'flame');
+
+  const combo2 = resolveToastPresentation(getComboCheerMessage(2)!);
+  assert.equal(combo2.tone, 'success');
+  assert.equal(combo2.icon, 'zap');
+
+  assert.equal(resolveToastPresentation('Добавлено в конспект: «Предел»').icon, 'star');
+  assert.equal(resolveToastPresentation('Сначала сдайте итоговый тест предыдущего раздела').icon, 'lock');
+  assert.equal(resolveToastPresentation('Формируем PDF...').icon, 'download');
+  assert.equal(resolveToastPresentation('Блок 1 пройден! Переход к Блоку 2').icon, 'award');
 });
 
 test('computeBlockDotColor assigns gray, green, amber (>=50%), and red (<50%) accurately', () => {
@@ -403,11 +431,11 @@ test('groupMistakesByTopic aggregates wrong answers by topic and sorts descendin
   assert.equal(grouped[1].mistakeCount, 1);
 });
 
-test('getComboCheerMessage returns motivating copy for streaks of 2, 3, 4, 5', () => {
-  assert.ok(getComboCheerMessage(2)?.includes('2 верно'));
-  assert.ok(getComboCheerMessage(3)?.includes('3 в ряд'));
-  assert.ok(getComboCheerMessage(4)?.includes('4 подряд'));
-  assert.ok(getComboCheerMessage(5)?.includes('5 без единой ошибки'));
+test('getComboCheerMessage returns emoji-free motivating copy for streaks of 2, 3, 4, 5', () => {
+  assert.equal(getComboCheerMessage(2), '2 верно подряд!');
+  assert.equal(getComboCheerMessage(3), '3 в ряд! Отличная концентрация');
+  assert.equal(getComboCheerMessage(4), '4 подряд! В состоянии потока');
+  assert.equal(getComboCheerMessage(5), '5 без единой ошибки! Превосходно');
   assert.equal(getComboCheerMessage(1), null);
 });
 

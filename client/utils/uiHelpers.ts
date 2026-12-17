@@ -1,3 +1,4 @@
+import type { NeonColor, NeonIconName } from '../components/NeonIcon';
 import type {
   CourseDetail,
   CourseSummary,
@@ -58,8 +59,9 @@ export function saveStoredFocusMode(enabled: boolean): void {
 
 export function sanitizeToastMessage(message: string): string {
   return message
-    .replace(/^[\s✓✔✅❌✕✖⚠🎉🚀👑🔥]+/u, '')
-    .replace(/^\uFE0F+\s*/u, '')
+    .replace(/[\p{Extended_Pictographic}\uFE0E\uFE0F\u200D✓✔✕✖⚠⚡⭐]+/gu, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s+([.,!?;:])/g, '$1')
     .trim();
 }
 
@@ -89,9 +91,12 @@ export function detectToastTone(message: string): ToastTone {
     m.includes('обслужив') ||
     m.includes('предпросмотр') ||
     m.includes('доступен при') ||
+    m.includes('доступна при') ||
+    m.includes('доступно при') ||
     m.includes('введите') ||
     m.includes('сначала') ||
     m.includes('заблокир') ||
+    m.includes('ещё не заполнен') ||
     m.includes('менее 50%')
   ) {
     return 'warn';
@@ -105,6 +110,8 @@ export function detectToastTone(message: string): ToastTone {
     m.includes('⚡') ||
     m.includes('👑') ||
     m.includes('верно') ||
+    m.includes('в ряд') ||
+    m.includes('подряд') ||
     m.includes('превосходно') ||
     m.includes('мастерство') ||
     m.includes('сохран') ||
@@ -115,6 +122,7 @@ export function detectToastTone(message: string): ToastTone {
     m.includes('сброшен') ||
     m.includes('создан') ||
     m.includes('пройден') ||
+    m.includes('изучен') ||
     m.includes('скопирован') ||
     m.includes('отправлен') ||
     m.includes('обновл') ||
@@ -126,6 +134,121 @@ export function detectToastTone(message: string): ToastTone {
     return 'success';
   }
   return 'info';
+}
+
+export interface ToastPresentation {
+  message: string;
+  tone: ToastTone;
+  icon: NeonIconName;
+  iconColor: NeonColor;
+}
+
+export function resolveToastPresentation(
+  rawMessage: string,
+  explicitTone?: ToastTone
+): ToastPresentation {
+  const tone = explicitTone ?? detectToastTone(rawMessage);
+  const message = sanitizeToastMessage(rawMessage);
+  const m = rawMessage.toLowerCase();
+
+  let icon: NeonIconName;
+  let iconColor: NeonColor;
+
+  if (m.includes('без единой ошибки') || m.includes('превосходно') || m.includes('👑')) {
+    icon = 'crown';
+    iconColor = 'amber';
+  } else if (m.includes('состоянии потока') || m.includes('4 подряд') || m.includes('🚀')) {
+    icon = 'rocket';
+    iconColor = 'cyan';
+  } else if (
+    m.includes('в ряд') ||
+    m.includes('концентрац') ||
+    m.includes('мастерство') ||
+    m.includes('цель дня') ||
+    m.includes('🔥')
+  ) {
+    icon = 'flame';
+    iconColor = 'amber';
+  } else if (m.includes('верно подряд') || m.includes('⚡')) {
+    icon = 'zap';
+    iconColor = 'amber';
+  } else if (tone === 'error') {
+    icon = m.includes('не засчитан') ? 'alert' : 'x-circle';
+    iconColor = 'red';
+  } else if (m.includes('свободный доступ')) {
+    icon = 'unlock';
+    iconColor = 'cyan';
+  } else if (
+    m.includes('строгий режим') ||
+    m.includes('сначала ') ||
+    m.includes('заблокир') ||
+    m.includes('ещё не заполнен')
+  ) {
+    icon = 'lock';
+    iconColor = 'amber';
+  } else if (m.includes('в конспект')) {
+    icon = 'star';
+    iconColor = 'amber';
+  } else if (m.includes('из конспекта')) {
+    icon = 'star';
+    iconColor = 'muted';
+  } else if (m.includes('активного вспоминания')) {
+    icon = 'zap';
+    iconColor = m.includes('выключен') ? 'muted' : 'cyan';
+  } else if (m.includes('повторяем ошибочные')) {
+    icon = 'refresh';
+    iconColor = 'amber';
+  } else if (m.includes('пройден') || m.includes('пройдены') || m.includes('материал изучен')) {
+    icon = 'award';
+    iconColor = 'green';
+  } else if (m.includes('pdf')) {
+    icon = 'download';
+    iconColor = tone === 'warn' ? 'amber' : 'cyan';
+  } else if (m.includes('бэкап') || m.includes('резервную копию')) {
+    icon = 'database';
+    iconColor = tone === 'success' ? 'green' : 'cyan';
+  } else if (m.includes('восстановлен')) {
+    icon = 'refresh';
+    iconColor = 'green';
+  } else if (m.includes('изображен')) {
+    icon = 'image';
+    iconColor = tone === 'warn' ? 'amber' : 'green';
+  } else if (m.includes('импортирован') || (m.includes('курс') && m.includes('добавлен'))) {
+    icon = 'upload';
+    iconColor = 'green';
+  } else if (m.includes('удалён') || m.includes('сброшен')) {
+    icon = 'trash';
+    iconColor = tone === 'warn' ? 'amber' : 'green';
+  } else if (m.includes('аккаунты объединены') || m.includes('привязка')) {
+    icon = 'link';
+    iconColor = tone === 'success' ? 'green' : 'amber';
+  } else if (m.includes('код')) {
+    icon = 'key';
+    iconColor = 'cyan';
+  } else if (m.includes('администратор')) {
+    icon = 'crown';
+    iconColor = 'amber';
+  } else if (m.includes('вход') || m.includes('сессия')) {
+    icon = 'user';
+    iconColor = 'green';
+  } else if (m.includes('обслужив') || m.includes('режима то')) {
+    icon = 'wrench';
+    iconColor = 'amber';
+  } else if (m.includes('настройк')) {
+    icon = 'settings';
+    iconColor = tone === 'warn' ? 'amber' : 'green';
+  } else if (tone === 'success') {
+    icon = 'check-circle';
+    iconColor = 'green';
+  } else if (tone === 'warn') {
+    icon = 'alert';
+    iconColor = 'amber';
+  } else {
+    icon = 'zap';
+    iconColor = 'cyan';
+  }
+
+  return { message, tone, icon, iconColor };
 }
 
 export type DotColor = 'green' | 'amber' | 'red' | 'gray';
@@ -686,11 +809,11 @@ export function groupMistakesByTopic(
 }
 
 export function getComboCheerMessage(combo: number): string | null {
-  if (combo === 2) return '2 верно подряд! ⚡';
-  if (combo === 3) return '3 в ряд! Отличная концентрация 🔥';
-  if (combo === 4) return '4 подряд! В состоянии потока 🚀';
-  if (combo === 5) return '5 без единой ошибки! Превосходно 👑';
-  if (combo > 5 && combo % 5 === 0) return `${combo} правильных ответов подряд! Мастерство 🔥`;
+  if (combo === 2) return '2 верно подряд!';
+  if (combo === 3) return '3 в ряд! Отличная концентрация';
+  if (combo === 4) return '4 подряд! В состоянии потока';
+  if (combo === 5) return '5 без единой ошибки! Превосходно';
+  if (combo > 5 && combo % 5 === 0) return `${combo} правильных ответов подряд! Мастерство`;
   return null;
 }
 
