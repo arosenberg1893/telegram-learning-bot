@@ -10,6 +10,7 @@ import {
   resolvePrototypeQuestion,
 } from '../utils/uiHelpers';
 import { RichContent, ZoomableImage } from './ContentFormatting';
+import { BugReportModal } from './BugReportModal';
 import { NeonIcon, type NeonIconName } from './NeonIcon';
 
 export interface TestAction {
@@ -40,6 +41,7 @@ interface TestRunnerProps {
   testType?: 'TOPIC' | 'SECTION' | 'COURSE';
   testId?: number;
   userId?: number;
+  userName?: string;
   previewMode: boolean;
   nextActions?: TestAction[];
   onFetchFollowUps?: (wrongQ: QuestionItem, excludeIds: number[]) => Promise<QuestionItem[]>;
@@ -68,6 +70,7 @@ export function TestRunner({
   testType,
   testId,
   userId,
+  userName,
   previewMode,
   nextActions,
   onFetchFollowUps,
@@ -98,6 +101,7 @@ export function TestRunner({
   const [failedEarly, setFailedEarly] = useState<EarlyFailState | null>(null);
   const [earlyFailModalOpen, setEarlyFailModalOpen] = useState(false);
   const [followUpBanner, setFollowUpBanner] = useState<string | null>(null);
+  const [bugReportQuestion, setBugReportQuestion] = useState<QuestionItem | null>(null);
   const [finished, setFinished] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
@@ -345,8 +349,9 @@ export function TestRunner({
   }, [advanceOrFinish, correctCount, wrongCount]);
 
   useEffect(() => {
-    if (finished || confirmExit || earlyFailModalOpen || !current) return;
+    if (finished || confirmExit || earlyFailModalOpen || bugReportQuestion || !current) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (document.querySelector('[role="dialog"]')) return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
         return;
@@ -365,7 +370,7 @@ export function TestRunner({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [finished, confirmExit, earlyFailModalOpen, current, feedback, submitting, handleAnswer, handleNext]);
+  }, [finished, confirmExit, earlyFailModalOpen, bugReportQuestion, current, feedback, submitting, handleAnswer, handleNext]);
 
   if (activeQuestions.length === 0) {
     return (
@@ -580,12 +585,23 @@ export function TestRunner({
               {wrongAttempts.map((item, i) => (
                 <div key={`${item.question.id}-${i}`} className="svc-card space-y-2">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="text-sm font-semibold text-[#e8ecf3] leading-relaxed">
+                    <div className="text-sm font-semibold text-[#e8ecf3] leading-relaxed flex-1">
                       <RichContent text={item.question.text} />
                     </div>
-                    {item.question.topicTitle && (
-                      <span className="text-[11px] text-[#8b94a8] shrink-0">{item.question.topicTitle}</span>
-                    )}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {item.question.topicTitle && (
+                        <span className="text-[11px] text-[#8b94a8]">{item.question.topicTitle}</span>
+                      )}
+                      <button
+                        type="button"
+                        className="lbt-btn text-xs min-h-[28px] py-0.5 px-2"
+                        title="Сообщить об ошибке в этом вопросе"
+                        onClick={() => setBugReportQuestion(item.question)}
+                      >
+                        <NeonIcon name="bug" color="amber" size={12} />
+                        <span className="hidden sm:inline">Багрепорт</span>
+                      </button>
+                    </div>
                   </div>
                   <div className="space-y-1 text-xs">
                     {item.chosenText && (
@@ -611,6 +627,14 @@ export function TestRunner({
             </div>
           </div>
         )}
+        <BugReportModal
+          question={bugReportQuestion}
+          previewMode={previewMode}
+          userId={userId}
+          userName={userName}
+          onClose={() => setBugReportQuestion(null)}
+          onNotify={onNotify}
+        />
       </div>
     );
   }
@@ -642,14 +666,25 @@ export function TestRunner({
           </div>
         </div>
         {!confirmExit ? (
-          <button
-            type="button"
-            className="lbt-btn text-xs"
-            onClick={() => (hasProgress ? setConfirmExit(true) : onExit())}
-          >
-            <NeonIcon name="x" color="muted" size={14} />
-            Выйти
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              className="lbt-btn text-xs min-h-[32px] py-1 px-2.5"
+              title="Сообщить об ошибке в этом вопросе"
+              onClick={() => setBugReportQuestion(current)}
+            >
+              <NeonIcon name="bug" color="amber" size={13} />
+              <span className="hidden sm:inline">Багрепорт</span>
+            </button>
+            <button
+              type="button"
+              className="lbt-btn text-xs"
+              onClick={() => (hasProgress ? setConfirmExit(true) : onExit())}
+            >
+              <NeonIcon name="x" color="muted" size={14} />
+              Выйти
+            </button>
+          </div>
         ) : (
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="text-[#f59e0b]">Прервать тест?</span>
@@ -942,6 +977,15 @@ export function TestRunner({
           </div>
         </div>
       )}
+
+      <BugReportModal
+        question={bugReportQuestion}
+        previewMode={previewMode}
+        userId={userId}
+        userName={userName}
+        onClose={() => setBugReportQuestion(null)}
+        onNotify={onNotify}
+      />
     </div>
   );
 }

@@ -10,12 +10,14 @@ import {
   type SrsCard,
 } from '../utils/uiHelpers';
 import { RichContent } from './ContentFormatting';
+import { BugReportModal } from './BugReportModal';
 import { NeonIcon } from './NeonIcon';
 import { TestRunner } from './TestRunner';
 
 interface MistakesTabProps {
   previewMode: boolean;
   userId?: number;
+  userName?: string;
   autoNextOnCorrect?: boolean;
   onOpenTopic?: (topicId: number, blockIndex?: number) => void;
   onNotify: (msg: string) => void;
@@ -33,6 +35,7 @@ interface MistakeGroup {
 export function MistakesTab({
   previewMode,
   userId,
+  userName,
   autoNextOnCorrect = true,
   onOpenTopic,
   onNotify,
@@ -44,6 +47,7 @@ export function MistakesTab({
   const [practiceTitle, setPracticeTitle] = useState('Работа над ошибками');
   const [loading, setLoading] = useState(true);
   const [practicing, setPracticing] = useState(false);
+  const [bugReportQuestion, setBugReportQuestion] = useState<QuestionItem | null>(null);
 
   const loadMistakes = async () => {
     setLoading(true);
@@ -110,6 +114,7 @@ export function MistakesTab({
         learningMode={true}
         autoNextOnCorrect={autoNextOnCorrect}
         userId={userId}
+        userName={userName}
         previewMode={previewMode}
         onMistakeResolved={(qid) => {
           setMistakes((prev) => prev.filter((m) => m.id !== qid));
@@ -268,6 +273,15 @@ export function MistakesTab({
                           </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            className="lbt-btn text-xs min-h-[32px] py-1 px-2"
+                            title="Сообщить об ошибке в этом вопросе"
+                            onClick={() => setBugReportQuestion(q)}
+                          >
+                            <NeonIcon name="bug" color="amber" size={13} />
+                            <span className="hidden sm:inline">Багрепорт</span>
+                          </button>
                           {q.topicId && onOpenTopic && (
                             <button
                               type="button"
@@ -295,6 +309,15 @@ export function MistakesTab({
           </div>
         )}
       </div>
+
+      <BugReportModal
+        question={bugReportQuestion}
+        previewMode={previewMode}
+        userId={userId}
+        userName={userName}
+        onClose={() => setBugReportQuestion(null)}
+        onNotify={onNotify}
+      />
     </div>
   );
 }

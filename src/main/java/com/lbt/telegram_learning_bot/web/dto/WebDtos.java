@@ -320,4 +320,35 @@ public final class WebDtos {
             String fileName,
             Map<String, Boolean> uploadResults
     ) {}
+
+    public record CreateBugReportRequest(
+            Long questionId,
+            String description
+    ) {}
+
+    public record UpdateBugReportStatusRequest(
+            String status,
+            String adminComment
+    ) {}
+
+    public record BugReportDto(
+            Long id,
+            Long questionId,
+            String questionText,
+            boolean twinVariant,
+            Long prototypeQuestionId,
+            Long courseId,
+            String courseTitle,
+            String sectionTitle,
+            String topicTitle,
+            int blockIndex,
+            String blockTitle,
+            Long reporterUserId,
+            String reporterName,
+            String description,
+            String status,
+            String adminComment,
+            Instant createdAt,
+            Instant resolvedAt
+    ) {}
 }

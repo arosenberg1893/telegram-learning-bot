@@ -59,4 +59,7 @@ public class Question {
 
     @OneToOne(mappedBy = "prototypeQuestion", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private Question twin;
+
+    @OneToMany(mappedBy = "question", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    private List<QuestionBugReport> bugReports = new ArrayList<>();
 }

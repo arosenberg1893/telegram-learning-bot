@@ -27,7 +27,12 @@ import {
   searchCourseMaterials,
   applyTwinQuestionsToTest,
   resolvePrototypeQuestion,
+  validateBugReportDescription,
+  filterBugReports,
+  buildBugReportsExportFilename,
+  formatBugReportsToTxt,
 } from './uiHelpers';
+import type { BugReportItem } from '../types';
 
 const sampleCourses: CourseSummary[] = [
   {
@@ -653,5 +658,119 @@ test('applyTwinQuestionsToTest replaces ~50% with twins and resolvePrototypeQues
   assert.equal(resolved.text, 'Оригинал 1');
 });
 
+test('validateBugReportDescription trims input and enforces min/max bounds', () => {
+  assert.equal(validateBugReportDescription('   ').valid, false);
+  assert.equal(validateBugReportDescription('ош  ').valid, false);
+  const ok = validateBugReportDescription('  Опечатка в формуле второго варианта  ');
+  assert.equal(ok.valid, true);
+  assert.equal(ok.trimmed, 'Опечатка в формуле второго варианта');
+  const tooLong = validateBugReportDescription('а'.repeat(2001));
+  assert.equal(tooLong.valid, false);
+});
 
+test('filterBugReports filters by status and search text and orders OPEN before RESOLVED', () => {
+  const reports: BugReportItem[] = [
+    {
+      id: 1,
+      questionId: 10,
+      questionText: 'Что такое предел?',
+      twinVariant: false,
+      courseId: 1,
+      courseTitle: 'Математический анализ',
+      sectionTitle: 'Пределы',
+      topicTitle: 'Последовательности',
+      blockIndex: 0,
+      blockTitle: 'Блок 1',
+      reporterUserId: -2,
+      reporterName: 'Алиса',
+      description: 'Уточнить обозначение эпсилон',
+      status: 'RESOLVED',
+      createdAt: '2026-12-17T12:00:00Z',
+      resolvedAt: '2026-12-17T13:00:00Z',
+    },
+    {
+      id: 2,
+      questionId: 11,
+      questionText: 'Производная синуса равна?',
+      twinVariant: true,
+      prototypeQuestionId: 9,
+      courseId: 1,
+      courseTitle: 'Математический анализ',
+      sectionTitle: 'Производные',
+      topicTitle: 'Таблица производных',
+      blockIndex: 1,
+      blockTitle: 'Блок 2',
+      reporterUserId: -3,
+      reporterName: 'Борис',
+      description: 'В двойнике перепутан знак',
+      status: 'OPEN',
+      createdAt: '2026-12-16T10:00:00Z',
+    },
+  ];
 
+  const all = filterBugReports(reports, 'ALL', '');
+  assert.deepEqual(all.map((r) => r.id), [2, 1]);
+  assert.deepEqual(filterBugReports(reports, 'OPEN', '').map((r) => r.id), [2]);
+  assert.deepEqual(filterBugReports(reports, 'ALL', 'борис').map((r) => r.id), [2]);
+  assert.deepEqual(filterBugReports(reports, 'RESOLVED', 'эпсилон').map((r) => r.id), [1]);
+});
+
+test('resolveToastPresentation styles bug report notifications as green success with bug neon icon', () => {
+  const sent = resolveToastPresentation('Багрепорт отправлен администратору');
+  assert.equal(sent.tone, 'success');
+  assert.equal(sent.icon, 'bug');
+  assert.equal(sent.iconColor, 'green');
+
+  const exported = resolveToastPresentation('Багрепорты выгружены в bug-reports-open-2026-12-17.txt');
+  assert.equal(exported.tone, 'success');
+  assert.equal(exported.icon, 'bug');
+  assert.equal(exported.iconColor, 'green');
+});
+
+test('buildBugReportsExportFilename and formatBugReportsToTxt generate clean readable .txt output', () => {
+  const now = new Date('2026-12-17T10:30:00Z');
+  assert.equal(buildBugReportsExportFilename('OPEN', now), 'bug-reports-open-2026-12-17.txt');
+  assert.equal(buildBugReportsExportFilename('RESOLVED', now), 'bug-reports-resolved-2026-12-17.txt');
+  assert.equal(buildBugReportsExportFilename('ALL', now), 'bug-reports-all-2026-12-17.txt');
+
+  const sample: BugReportItem[] = [
+    {
+      id: 901,
+      questionId: 5002,
+      questionText: 'Чему равна производная e^x?',
+      twinVariant: true,
+      prototypeQuestionId: 5001,
+      courseId: 1,
+      courseTitle: 'Математический анализ',
+      sectionTitle: '2. Производные',
+      topicTitle: '2.1 Таблица производных',
+      blockIndex: 0,
+      blockTitle: 'Блок 1',
+      reporterUserId: -2,
+      reporterName: 'Алиса',
+      description: 'В варианте Б лишний минус',
+      status: 'OPEN',
+      adminComment: 'Взято в работу',
+      createdAt: '2026-12-17T09:15:00Z',
+    },
+  ];
+
+  const txt = formatBugReportsToTxt(sample, {
+    statusFilter: 'OPEN',
+    searchQuery: 'минус',
+    generatedAt: now,
+  });
+  assert.ok(txt.includes('БАГРЕПОРТЫ ПО ВОПРОСАМ УЧЕБНОГО ПОРТАЛА'));
+  assert.ok(txt.includes('Фильтр: Открытые'));
+  assert.ok(txt.includes('Поисковый запрос: минус'));
+  assert.ok(txt.includes('Всего в выгрузке: 1 (Открытые: 1, Решённые: 0)'));
+  assert.ok(txt.includes('[1] Багрепорт #901 | Статус: Открыт'));
+  assert.ok(txt.includes('Вопрос #5002 [Вариант-двойник, осн. #5001]'));
+  assert.ok(txt.includes('Автор: Алиса (ID: -2)'));
+  assert.ok(txt.includes('В варианте Б лишний минус'));
+  assert.ok(txt.includes('Комментарий администратора:\nВзято в работу'));
+
+  const emptyTxt = formatBugReportsToTxt([], { statusFilter: 'RESOLVED', generatedAt: now });
+  assert.ok(emptyTxt.includes('Фильтр: Решённые'));
+  assert.ok(emptyTxt.includes('По заданным фильтрам багрепорты не найдены.'));
+});

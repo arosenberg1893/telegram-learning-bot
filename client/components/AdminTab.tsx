@@ -4,6 +4,7 @@ import {
   PREVIEW_ADMIN_COURSES,
   PREVIEW_ADMIN_OVERVIEW,
   PREVIEW_BACKUPS,
+  PREVIEW_BUG_REPORTS,
   PREVIEW_COURSES,
   PREVIEW_COURSE_DETAILS,
 } from '../previewData';
@@ -11,8 +12,20 @@ import type {
   AdminCourseNode,
   AdminOverview,
   BackupEntry,
+  BugReportItem,
+  BugReportStatus,
   PendingImageItem,
 } from '../types';
+import {
+  buildBugReportsExportFilename,
+  deletePreviewBugReport,
+  filterBugReports,
+  formatBugReportsToTxt,
+  loadPreviewBugReports,
+  triggerTextFileDownload,
+  updatePreviewBugReport,
+} from '../utils/uiHelpers';
+import { RichContent } from './ContentFormatting';
 import { NeonDot, NeonIcon } from './NeonIcon';
 
 interface AdminTabProps {
@@ -46,10 +59,14 @@ function formatIsoDate(iso: string): string {
 }
 
 export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps) {
-  const [subTab, setSubTab] = useState<'courses' | 'database'>('courses');
+  const [subTab, setSubTab] = useState<'courses' | 'reports' | 'database'>('courses');
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [courses, setCourses] = useState<AdminCourseNode[]>([]);
   const [backups, setBackups] = useState<BackupEntry[]>([]);
+  const [bugReports, setBugReports] = useState<BugReportItem[]>([]);
+  const [reportFilter, setReportFilter] = useState<'ALL' | BugReportStatus>('OPEN');
+  const [reportQuery, setReportQuery] = useState('');
+  const [reportCommentDrafts, setReportCommentDrafts] = useState<Record<number, string>>({});
   const [expandedCourses, setExpandedCourses] = useState<Record<number, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -76,15 +93,18 @@ export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps
         setOverview(PREVIEW_ADMIN_OVERVIEW);
         setCourses(PREVIEW_ADMIN_COURSES);
         setBackups(PREVIEW_BACKUPS);
+        setBugReports(loadPreviewBugReports(PREVIEW_BUG_REPORTS));
       } else {
-        const [ov, cs, bks] = await Promise.all([
+        const [ov, cs, bks, reports] = await Promise.all([
           api.adminOverview(),
           api.adminCourses(),
           api.adminListBackups(),
+          api.adminListBugReports('ALL'),
         ]);
         setOverview(ov);
         setCourses(cs);
         setBackups(bks);
+        setBugReports(reports);
       }
     } catch (err) {
       onNotify(err instanceof ApiError ? err.message : 'Ошибка загрузки данных администратора');
@@ -96,6 +116,74 @@ export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps
   useEffect(() => {
     loadAll();
   }, [previewMode]);
+
+  const handleUpdateBugReportStatus = async (report: BugReportItem, nextStatus: BugReportStatus) => {
+    const commentDraft =
+      reportCommentDrafts[report.id] !== undefined
+        ? reportCommentDrafts[report.id]
+        : report.adminComment ?? '';
+    if (previewMode) {
+      const updated = updatePreviewBugReport(PREVIEW_BUG_REPORTS, report.id, nextStatus, commentDraft);
+      setBugReports(updated);
+      onNotify(nextStatus === 'RESOLVED' ? 'Багрепорт отмечен решённым' : 'Багрепорт переоткрыт');
+      return;
+    }
+    setBusy(true);
+    try {
+      const updated = await api.adminUpdateBugReport(report.id, nextStatus, commentDraft);
+      setBugReports((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+      onNotify(nextStatus === 'RESOLVED' ? 'Багрепорт отмечен решённым' : 'Багрепорт переоткрыт');
+    } catch (err) {
+      onNotify(err instanceof ApiError ? err.message : 'Не удалось обновить статус багрепорта');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteBugReport = async (reportId: number) => {
+    if (previewMode) {
+      const next = deletePreviewBugReport(PREVIEW_BUG_REPORTS, reportId);
+      setBugReports(next);
+      onNotify('Багрепорт удалён');
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.adminDeleteBugReport(reportId);
+      setBugReports((prev) => prev.filter((r) => r.id !== reportId));
+      onNotify('Багрепорт удалён');
+    } catch (err) {
+      onNotify(err instanceof ApiError ? err.message : 'Не удалось удалить багрепорт');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleExportBugReportsTxt = async () => {
+    if (filteredReports.length === 0) {
+      onNotify('Нет багрепортов для выгрузки');
+      return;
+    }
+    const fileName = buildBugReportsExportFilename(reportFilter);
+    if (previewMode) {
+      const txt = formatBugReportsToTxt(filteredReports, {
+        statusFilter: reportFilter,
+        searchQuery: reportQuery,
+      });
+      triggerTextFileDownload(txt, fileName);
+      onNotify(`Багрепорты выгружены в ${fileName}`);
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.adminExportBugReportsTxt(reportFilter, reportQuery);
+      onNotify(`Багрепорты выгружены в ${fileName}`);
+    } catch (err) {
+      onNotify(err instanceof ApiError ? err.message : 'Не удалось выгрузить багрепорты');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const toggleCourse = (id: number) => {
     setExpandedCourses((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -417,6 +505,10 @@ export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps
     }
   };
 
+  const openBugCount = bugReports.filter((r) => r.status === 'OPEN').length;
+  const resolvedBugCount = bugReports.length - openBugCount;
+  const filteredReports = filterBugReports(bugReports, reportFilter, reportQuery);
+
   return (
     <div className="space-y-4">
       {/* Сводка */}
@@ -426,7 +518,7 @@ export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps
             <NeonIcon name="crown" color="amber" size={15} />
             Панель администратора
           </span>
-          <div className="flex gap-1.5">
+          <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
               className={`lbt-btn text-xs min-h-[32px] py-1 px-3 ${subTab === 'courses' ? 'sel' : ''}`}
@@ -434,6 +526,19 @@ export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps
             >
               <NeonIcon name="book" color="cyan" size={14} />
               Курсы и контент
+            </button>
+            <button
+              type="button"
+              className={`lbt-btn text-xs min-h-[32px] py-1 px-3 ${subTab === 'reports' ? 'sel' : ''}`}
+              onClick={() => setSubTab('reports')}
+            >
+              <NeonIcon name="bug" color={openBugCount > 0 ? 'amber' : 'muted'} size={14} />
+              <span>Багрепорты</span>
+              {openBugCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#f59e0b]/20 text-[#fde68a] tabular-nums">
+                  {openBugCount}
+                </span>
+              )}
             </button>
             <button
               type="button"
@@ -452,7 +557,7 @@ export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps
         {loading || !overview ? (
           <div className="h-20 rounded-xl bg-[#232937]/60 animate-pulse" />
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
             <div className="metric-box">
               <div className="text-lg font-bold text-[#4fc3f7] tabular-nums">{overview.coursesCount}</div>
               <div className="text-[11px] text-[#8b94a8] mt-1">Курсов</div>
@@ -475,6 +580,21 @@ export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps
               </div>
               <div className="text-[11px] text-[#8b94a8] mt-1">Ожидают фото</div>
             </div>
+            <button
+              type="button"
+              className="metric-box text-center hover:border-[#f59e0b]/50 transition-colors cursor-pointer"
+              onClick={() => setSubTab('reports')}
+              title="Перейти ко входящим багрепортам"
+            >
+              <div
+                className={`text-lg font-bold tabular-nums ${
+                  openBugCount > 0 ? 'text-[#f59e0b]' : 'text-[#22c55e]'
+                }`}
+              >
+                {openBugCount}
+              </div>
+              <div className="text-[11px] text-[#8b94a8] mt-1">Багрепорты</div>
+            </button>
             <div className="metric-box">
               <div className="flex items-center justify-center gap-2 text-sm font-bold text-[#e8ecf3] h-7">
                 <NeonDot color={overview.maintenanceMode ? 'amber' : 'green'} />
@@ -777,6 +897,184 @@ export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps
               })
             )}
           </div>
+        </div>
+      )}
+
+      {/* Вкладка багрепортов */}
+      {subTab === 'reports' && (
+        <div className="lbt-card space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="lbt-card-title mb-0">
+              <NeonIcon name="bug" color="amber" size={15} />
+              Багрепорты по вопросам ({filteredReports.length})
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                className={`lbt-btn text-xs min-h-[30px] py-1 px-2.5 ${reportFilter === 'OPEN' ? 'sel' : ''}`}
+                onClick={() => setReportFilter('OPEN')}
+              >
+                Открытые ({openBugCount})
+              </button>
+              <button
+                type="button"
+                className={`lbt-btn text-xs min-h-[30px] py-1 px-2.5 ${reportFilter === 'RESOLVED' ? 'sel' : ''}`}
+                onClick={() => setReportFilter('RESOLVED')}
+              >
+                Решённые ({resolvedBugCount})
+              </button>
+              <button
+                type="button"
+                className={`lbt-btn text-xs min-h-[30px] py-1 px-2.5 ${reportFilter === 'ALL' ? 'sel' : ''}`}
+                onClick={() => setReportFilter('ALL')}
+              >
+                Все ({bugReports.length})
+              </button>
+              <button
+                type="button"
+                disabled={busy || filteredReports.length === 0}
+                className="lbt-btn primary text-xs min-h-[30px] py-1 px-2.5"
+                title="Выгрузить текущий список багрепортов в .txt файл"
+                onClick={handleExportBugReportsTxt}
+              >
+                <NeonIcon name="download" color="cyan" size={13} />
+                Выгрузить .txt
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <NeonIcon name="search" color="muted" size={14} className="shrink-0" />
+            <input
+              type="text"
+              className="lbt-input text-xs"
+              placeholder="Поиск по тексту вопроса, описанию ошибки, автору или курсу..."
+              value={reportQuery}
+              onChange={(e) => setReportQuery(e.target.value)}
+            />
+          </div>
+
+          {filteredReports.length === 0 ? (
+            <div className="py-10 text-center space-y-2">
+              <NeonIcon name="check-circle" color="green" size={28} className="mx-auto" />
+              <div className="text-sm font-semibold text-[#e8ecf3]">
+                {reportFilter === 'OPEN' && bugReports.length > 0
+                  ? 'Открытых багрепортов нет'
+                  : 'Сообщений об ошибках не найдено'}
+              </div>
+              <p className="text-xs text-[#8b94a8]">
+                Когда ученики отправят замечания к вопросам, они появятся в этом списке.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredReports.map((r) => {
+                const isOpen = r.status === 'OPEN';
+                const draftComment =
+                  reportCommentDrafts[r.id] !== undefined
+                    ? reportCommentDrafts[r.id]
+                    : r.adminComment ?? '';
+                return (
+                  <div
+                    key={r.id}
+                    className={`svc-card space-y-2.5 border ${
+                      isOpen ? 'border-[#f59e0b]/40' : 'border-[#22c55e]/30'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-semibold border ${
+                            isOpen
+                              ? 'border-[#f59e0b]/45 bg-[#f59e0b]/15 text-[#fde68a]'
+                              : 'border-[#22c55e]/45 bg-[#22c55e]/15 text-[#bbf7d0]'
+                          }`}
+                        >
+                          <NeonDot color={isOpen ? 'amber' : 'green'} />
+                          {isOpen ? 'Открыт' : 'Решён'}
+                        </span>
+                        {r.twinVariant && (
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold border border-[#a78bfa]/40 bg-[#a78bfa]/15 text-[#ddd6fe]">
+                            Двойник (осн. #{r.prototypeQuestionId ?? r.questionId})
+                          </span>
+                        )}
+                        <span className="text-[#8b94a8]">Вопрос #{r.questionId}</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#8b94a8]">
+                        <span className="inline-flex items-center gap-1 text-[#e8ecf3] font-medium">
+                          <NeonIcon name="user" color="cyan" size={12} />
+                          {r.reporterName}
+                        </span>
+                        <span>·</span>
+                        <span className="tabular-nums">{formatIsoDate(r.createdAt)}</span>
+                      </div>
+                    </div>
+
+                    <div className="text-[11px] text-[#8b94a8] flex flex-wrap items-center gap-1">
+                      <span className="text-[#4fc3f7] font-medium">{r.courseTitle}</span>
+                      <span>›</span>
+                      <span>{r.sectionTitle}</span>
+                      <span>›</span>
+                      <span>{r.topicTitle}</span>
+                      <span>›</span>
+                      <span>{r.blockTitle}</span>
+                    </div>
+
+                    <div className="text-xs font-semibold text-[#e8ecf3] leading-relaxed">
+                      <RichContent text={r.questionText} />
+                    </div>
+
+                    <div className="rounded-lg bg-[#0d0f14]/85 border border-[#2a3040] px-3 py-2 space-y-1">
+                      <div className="text-[10px] uppercase tracking-wider font-semibold text-[#fbbf24]">
+                        Описание проблемы от ученика
+                      </div>
+                      <div className="text-xs text-[#e8ecf3] whitespace-pre-wrap leading-relaxed">
+                        {r.description}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-1">
+                      <input
+                        type="text"
+                        className="lbt-input text-xs flex-1"
+                        placeholder="Комментарий администратора (необязательно)..."
+                        maxLength={1000}
+                        value={draftComment}
+                        onChange={(e) =>
+                          setReportCommentDrafts((prev) => ({ ...prev, [r.id]: e.target.value }))
+                        }
+                      />
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className={`lbt-btn text-xs min-h-[32px] py-1 px-2.5 ${isOpen ? 'on' : ''}`}
+                          onClick={() => handleUpdateBugReportStatus(r, isOpen ? 'RESOLVED' : 'OPEN')}
+                        >
+                          <NeonIcon
+                            name={isOpen ? 'check-circle' : 'refresh'}
+                            color={isOpen ? 'green' : 'amber'}
+                            size={13}
+                          />
+                          {isOpen ? 'Отметить решённым' : 'Открыть снова'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className="lbt-btn warn text-xs min-h-[32px] py-1 px-2.5"
+                          title="Удалить багрепорт"
+                          onClick={() => handleDeleteBugReport(r.id)}
+                        >
+                          <NeonIcon name="trash" color="red" size={13} />
+                          <span className="hidden sm:inline">Удалить</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

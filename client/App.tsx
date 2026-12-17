@@ -447,6 +447,7 @@ export default function App() {
                 <CoursesTab
                   previewMode={previewMode}
                   userId={session.userId}
+                  userName={session.name}
                   isAdmin={Boolean(session.admin)}
                   autoNextOnCorrect={userSettings.autoNextOnCorrect}
                   autoNextBlock={userSettings.autoNextBlock}
@@ -463,6 +464,7 @@ export default function App() {
                 <MistakesTab
                   previewMode={previewMode}
                   userId={session.userId}
+                  userName={session.name}
                   autoNextOnCorrect={userSettings.autoNextOnCorrect}
                   onOpenTopic={(topicId, blockIndex = 0) => {
                     setActiveTab('courses');

@@ -270,3 +270,27 @@ export interface BackupEntry {
   timestamp: string;
   sizeBytes: number;
 }
+
+export type BugReportStatus = 'OPEN' | 'RESOLVED';
+
+export interface BugReportItem {
+  id: number;
+  questionId: number;
+  questionText: string;
+  twinVariant: boolean;
+  prototypeQuestionId?: number | null;
+  courseId: number;
+  courseTitle: string;
+  sectionTitle: string;
+  topicTitle: string;
+  blockIndex: number;
+  blockTitle: string;
+  reporterUserId: number;
+  reporterName: string;
+  description: string;
+  status: BugReportStatus;
+  adminComment?: string | null;
+  createdAt: string;
+  resolvedAt?: string | null;
+}
+

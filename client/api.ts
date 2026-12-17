@@ -5,6 +5,8 @@ import type {
   AuthSession,
   AuthStatus,
   BackupEntry,
+  BugReportItem,
+  BugReportStatus,
   CourseDetail,
   CourseSummary,
   LinkCodeGenerated,
@@ -275,4 +277,26 @@ export const api = {
     downloadBlob(`/api/admin/db/backups/${encodeURIComponent(fileName)}/download`, fileName),
   adminToggleMaintenance: () =>
     request<{ maintenanceMode: boolean }>('/api/admin/maintenance/toggle', { method: 'POST' }),
+
+  submitBugReport: (questionId: number, description: string) =>
+    request<BugReportItem>('/api/bug-reports', {
+      method: 'POST',
+      body: JSON.stringify({ questionId, description }),
+    }),
+  adminListBugReports: (status: 'ALL' | BugReportStatus = 'ALL') =>
+    request<BugReportItem[]>(`/api/admin/bug-reports?status=${encodeURIComponent(status)}`),
+  adminExportBugReportsTxt: (status: 'ALL' | BugReportStatus = 'ALL', query = '') => {
+    const params = new URLSearchParams({ status });
+    if (query.trim()) params.set('query', query.trim());
+    return downloadBlob(`/api/admin/bug-reports/export?${params}`, `bug-reports-${status.toLowerCase()}.txt`);
+  },
+  adminUpdateBugReport: (reportId: number, status: BugReportStatus, adminComment?: string) =>
+    request<BugReportItem>(`/api/admin/bug-reports/${reportId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status, adminComment }),
+    }),
+  adminDeleteBugReport: (reportId: number) =>
+    request<{ deleted: boolean; id: number }>(`/api/admin/bug-reports/${reportId}`, {
+      method: 'DELETE',
+    }),
 };

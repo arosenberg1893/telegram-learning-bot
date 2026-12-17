@@ -1,5 +1,7 @@
 import type { NeonColor, NeonIconName } from '../components/NeonIcon';
 import type {
+  BugReportItem,
+  BugReportStatus,
   CourseDetail,
   CourseSummary,
   QuestionItem,
@@ -129,7 +131,11 @@ export function detectToastTone(message: string): ToastTone {
     m.includes('добавлен') ||
     m.includes('удалён') ||
     m.includes('импортирован') ||
-    m.includes('восстановлен')
+    m.includes('восстановлен') ||
+    m.includes('решён') ||
+    m.includes('переоткрыт') ||
+    m.includes('выгружен') ||
+    m.includes('экспортир')
   ) {
     return 'success';
   }
@@ -172,6 +178,9 @@ export function resolveToastPresentation(
   } else if (m.includes('верно подряд') || m.includes('⚡')) {
     icon = 'zap';
     iconColor = 'amber';
+  } else if (m.includes('багрепорт')) {
+    icon = 'bug';
+    iconColor = tone === 'error' ? 'red' : tone === 'warn' ? 'amber' : 'green';
   } else if (tone === 'error') {
     icon = m.includes('не засчитан') ? 'alert' : 'x-circle';
     iconColor = 'red';
@@ -1271,6 +1280,263 @@ export function saveStudyCombo(userId: number | string | undefined, combo: numbe
     // ignore storage errors
   }
 }
+
+export const BUG_REPORT_MIN_LEN = 5;
+export const BUG_REPORT_MAX_LEN = 2000;
+export const PREVIEW_BUG_REPORTS_KEY = 'lbt_preview_bug_reports_v1';
+
+export function validateBugReportDescription(raw: string): {
+  valid: boolean;
+  trimmed: string;
+  error?: string;
+} {
+  const trimmed = raw.trim();
+  if (trimmed.length < BUG_REPORT_MIN_LEN) {
+    return {
+      valid: false,
+      trimmed,
+      error: `Опишите проблему подробнее (минимум ${BUG_REPORT_MIN_LEN} символов).`,
+    };
+  }
+  if (trimmed.length > BUG_REPORT_MAX_LEN) {
+    return {
+      valid: false,
+      trimmed,
+      error: `Описание не должно превышать ${BUG_REPORT_MAX_LEN} символов.`,
+    };
+  }
+  return { valid: true, trimmed };
+}
+
+export function filterBugReports(
+  reports: readonly BugReportItem[],
+  statusFilter: 'ALL' | BugReportStatus,
+  query = ''
+): BugReportItem[] {
+  const q = query.trim().toLowerCase();
+  return reports
+    .filter((r) => {
+      if (statusFilter !== 'ALL' && r.status !== statusFilter) return false;
+      if (q) {
+        const haystack = [
+          r.description,
+          r.questionText,
+          r.reporterName,
+          r.courseTitle,
+          r.sectionTitle,
+          r.topicTitle,
+          r.adminComment || '',
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      if (a.status !== b.status) return a.status === 'OPEN' ? -1 : 1;
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+}
+
+export function loadPreviewBugReports(seed: readonly BugReportItem[]): BugReportItem[] {
+  if (typeof window === 'undefined' || !window.localStorage) return [...seed];
+  try {
+    const raw = window.localStorage.getItem(PREVIEW_BUG_REPORTS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed as BugReportItem[];
+    }
+  } catch {
+    // ignore invalid JSON
+  }
+  return [...seed];
+}
+
+export function savePreviewBugReports(items: readonly BugReportItem[]): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(PREVIEW_BUG_REPORTS_KEY, JSON.stringify(items));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function addPreviewBugReport(
+  seed: readonly BugReportItem[],
+  input: {
+    question: QuestionItem;
+    description: string;
+    reporterUserId?: number;
+    reporterName?: string;
+  }
+): BugReportItem {
+  const existing = loadPreviewBugReports(seed);
+  const nowIso = new Date().toISOString();
+  const nextId = existing.reduce((max, r) => Math.max(max, r.id), 900) + 1;
+  const item: BugReportItem = {
+    id: nextId,
+    questionId: input.question.id,
+    questionText: input.question.text,
+    twinVariant: input.question.prototypeQuestionId != null,
+    prototypeQuestionId: input.question.prototypeQuestionId ?? null,
+    courseId: 1,
+    courseTitle: input.question.courseTitle || 'Учебный курс',
+    sectionTitle: input.question.sectionTitle || 'Раздел',
+    topicTitle: input.question.topicTitle || 'Тема',
+    blockIndex: input.question.blockIndex ?? 0,
+    blockTitle: input.question.blockTitle || `Блок ${(input.question.blockIndex ?? 0) + 1}`,
+    reporterUserId: input.reporterUserId ?? -2,
+    reporterName: input.reporterName?.trim() || 'Веб-ученик (демо)',
+    description: input.description.trim(),
+    status: 'OPEN',
+    adminComment: null,
+    createdAt: nowIso,
+    resolvedAt: null,
+  };
+  savePreviewBugReports([item, ...existing]);
+  return item;
+}
+
+export function updatePreviewBugReport(
+  seed: readonly BugReportItem[],
+  id: number,
+  status: BugReportStatus,
+  adminComment?: string
+): BugReportItem[] {
+  const existing = loadPreviewBugReports(seed);
+  const comment = adminComment?.trim() ? adminComment.trim() : null;
+  const next = existing.map((r) =>
+    r.id === id
+      ? {
+          ...r,
+          status,
+          adminComment: comment,
+          resolvedAt: status === 'RESOLVED' ? new Date().toISOString() : null,
+        }
+      : r
+  );
+  savePreviewBugReports(next);
+  return next;
+}
+
+export function deletePreviewBugReport(seed: readonly BugReportItem[], id: number): BugReportItem[] {
+  const existing = loadPreviewBugReports(seed);
+  const next = existing.filter((r) => r.id !== id);
+  savePreviewBugReports(next);
+  return next;
+}
+
+function formatTxtTimestamp(iso?: string | null): string {
+  if (!iso) return '—';
+  try {
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('ru-RU');
+  } catch {
+    return iso;
+  }
+}
+
+export function buildBugReportsExportFilename(
+  statusFilter: 'ALL' | BugReportStatus,
+  now = new Date()
+): string {
+  const dateStr = getTodayDateString(now);
+  const suffix = statusFilter === 'OPEN' ? 'open' : statusFilter === 'RESOLVED' ? 'resolved' : 'all';
+  return `bug-reports-${suffix}-${dateStr}.txt`;
+}
+
+export function formatBugReportsToTxt(
+  reports: readonly BugReportItem[],
+  opts?: {
+    statusFilter?: 'ALL' | BugReportStatus;
+    searchQuery?: string;
+    generatedAt?: Date;
+  }
+): string {
+  const statusFilter = opts?.statusFilter ?? 'ALL';
+  const searchQuery = opts?.searchQuery?.trim() ?? '';
+  const generatedAt = opts?.generatedAt ?? new Date();
+
+  const openCount = reports.filter((r) => r.status === 'OPEN').length;
+  const resolvedCount = reports.length - openCount;
+  const filterLabel =
+    statusFilter === 'OPEN' ? 'Открытые' : statusFilter === 'RESOLVED' ? 'Решённые' : 'Все';
+
+  const lines: string[] = [
+    'БАГРЕПОРТЫ ПО ВОПРОСАМ УЧЕБНОГО ПОРТАЛА',
+    `Дата выгрузки: ${generatedAt.toLocaleString('ru-RU')}`,
+    `Фильтр: ${filterLabel}`,
+  ];
+  if (searchQuery) {
+    lines.push(`Поисковый запрос: ${searchQuery}`);
+  }
+  lines.push(
+    `Всего в выгрузке: ${reports.length} (Открытые: ${openCount}, Решённые: ${resolvedCount})`,
+    '========================================================================',
+    ''
+  );
+
+  if (reports.length === 0) {
+    lines.push('По заданным фильтрам багрепорты не найдены.');
+    return lines.join('\n') + '\n';
+  }
+
+  reports.forEach((r, idx) => {
+    const statusLabel = r.status === 'OPEN' ? 'Открыт' : 'Решён';
+    lines.push(
+      `[${idx + 1}] Багрепорт #${r.id} | Статус: ${statusLabel} | Создан: ${formatTxtTimestamp(r.createdAt)}`
+    );
+    if (r.resolvedAt) {
+      lines.push(`Решён: ${formatTxtTimestamp(r.resolvedAt)}`);
+    }
+    lines.push(`Курс: ${r.courseTitle}`);
+    lines.push(`Раздел: ${r.sectionTitle}`);
+    lines.push(`Тема: ${r.topicTitle}`);
+    lines.push(`Блок: ${r.blockTitle}`);
+    lines.push(
+      r.twinVariant
+        ? `Вопрос #${r.questionId} [Вариант-двойник, осн. #${r.prototypeQuestionId ?? r.questionId}]`
+        : `Вопрос #${r.questionId}`
+    );
+    lines.push(
+      r.reporterUserId != null
+        ? `Автор: ${r.reporterName} (ID: ${r.reporterUserId})`
+        : `Автор: ${r.reporterName}`
+    );
+    lines.push('');
+    lines.push('Текст вопроса:');
+    lines.push(r.questionText);
+    lines.push('');
+    lines.push('Описание проблемы от ученика:');
+    lines.push(r.description);
+    if (r.adminComment && r.adminComment.trim()) {
+      lines.push('');
+      lines.push('Комментарий администратора:');
+      lines.push(r.adminComment.trim());
+    }
+    lines.push('');
+    lines.push('------------------------------------------------------------------------');
+    lines.push('');
+  });
+
+  return lines.join('\n');
+}
+
+export function triggerTextFileDownload(content: string, filename: string): void {
+  if (typeof document === 'undefined' || typeof URL === 'undefined') return;
+  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+
 
 
 

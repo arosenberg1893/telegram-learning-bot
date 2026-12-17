@@ -25,6 +25,7 @@ import { RichContent, ZoomableImage } from './ContentFormatting';
 import { NeonDot, NeonIcon, statusEmojiLabel, statusEmojiToDotColor, testStatusLabel } from './NeonIcon';
 import { TestRunner, type TestAction } from './TestRunner';
 import { BookmarksModal } from './BookmarksModal';
+import { BugReportModal } from './BugReportModal';
 import { SkillTreeView } from './SkillTreeView';
 import { CourseSearchPanel } from './CourseSearchPanel';
 import {
@@ -57,6 +58,7 @@ import {
 interface CoursesTabProps {
   previewMode: boolean;
   userId?: number;
+  userName?: string;
   isAdmin?: boolean;
   autoNextOnCorrect?: boolean;
   autoNextBlock?: boolean;
@@ -247,6 +249,7 @@ function ProgressBar({
 export function CoursesTab({
   previewMode,
   userId,
+  userName,
   isAdmin = false,
   autoNextOnCorrect = true,
   autoNextBlock = true,
@@ -305,6 +308,7 @@ export function CoursesTab({
   const [courseTopicsCache, setCourseTopicsCache] = useState<Record<number, TopicStudy[]>>({});
   const [loadingCourseTree, setLoadingCourseTree] = useState(false);
   const [indexingCourseSearch, setIndexingCourseSearch] = useState(false);
+  const [bugReportQuestion, setBugReportQuestion] = useState<QuestionItem | null>(null);
   const bookmarkedIds = new Set(bookmarkedList.map((b) => b.id));
 
   const handleToggleBookmark = useCallback(
@@ -1386,6 +1390,7 @@ export function CoursesTab({
         testType={tType}
         testId={tId}
         userId={userId}
+        userName={userName}
         previewMode={previewMode}
         prototypeMap={previewMode ? getPreviewPrototypeMap() : undefined}
         twinAnswers={previewMode ? PREVIEW_TWIN_ANSWERS : undefined}
@@ -1970,25 +1975,36 @@ export function CoursesTab({
                                     </div>
                                   )}
                                 </div>
-                                <button
-                                  type="button"
-                                  className="lbt-btn text-xs min-h-[32px] py-1 px-2.5 shrink-0"
-                                  onClick={() => {
-                                    setBlockAnswers((prev) => {
-                                      const next = { ...prev };
-                                      delete next[bq.id];
-                                      return next;
-                                    });
-                                    setInspectCompletedQuestions(false);
-                                    setView((prev) =>
-                                      prev.kind === 'topic'
-                                        ? { ...prev, questionIdx: bqIdx, blockCompleted: false }
-                                        : prev
-                                    );
-                                  }}
-                                >
-                                  Перерешать
-                                </button>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    className="lbt-btn text-xs min-h-[32px] py-1 px-2"
+                                    title="Сообщить об ошибке в этом вопросе"
+                                    onClick={() => setBugReportQuestion(bq)}
+                                  >
+                                    <NeonIcon name="bug" color="amber" size={12} />
+                                    <span className="hidden sm:inline">Багрепорт</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="lbt-btn text-xs min-h-[32px] py-1 px-2.5"
+                                    onClick={() => {
+                                      setBlockAnswers((prev) => {
+                                        const next = { ...prev };
+                                        delete next[bq.id];
+                                        return next;
+                                      });
+                                      setInspectCompletedQuestions(false);
+                                      setView((prev) =>
+                                        prev.kind === 'topic'
+                                          ? { ...prev, questionIdx: bqIdx, blockCompleted: false }
+                                          : prev
+                                      );
+                                    }}
+                                  >
+                                    Перерешать
+                                  </button>
+                                </div>
                               </div>
                             );
                           })}
@@ -2001,27 +2017,38 @@ export function CoursesTab({
                         <div className="text-sm font-semibold text-[#e8ecf3] leading-relaxed flex-1">
                           <RichContent text={q.text} />
                         </div>
-                        <button
-                          type="button"
-                          className={`lbt-btn text-xs min-h-[28px] py-0.5 px-2 shrink-0 ${bookmarkedIds.has(`q-${q.id}`) ? 'sel' : ''}`}
-                          title="Сохранить вопрос в конспект для повторения"
-                          onClick={() =>
-                            handleToggleBookmark({
-                              id: `q-${q.id}`,
-                              kind: 'question',
-                              title: `Вопрос: ${q.text.slice(0, 70)}`,
-                              text: q.text,
-                              topicId: topic.id,
-                              topicTitle: topic.title,
-                              courseId: topic.courseId,
-                              blockIdx,
-                              savedAt: new Date().toISOString(),
-                            })
-                          }
-                        >
-                          <NeonIcon name="star" color={bookmarkedIds.has(`q-${q.id}`) ? 'amber' : 'muted'} size={12} />
-                          <span className="hidden sm:inline">{bookmarkedIds.has(`q-${q.id}`) ? 'В конспекте' : 'В закладки'}</span>
-                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            className="lbt-btn text-xs min-h-[28px] py-0.5 px-2"
+                            title="Сообщить об ошибке в этом вопросе"
+                            onClick={() => setBugReportQuestion(q)}
+                          >
+                            <NeonIcon name="bug" color="amber" size={12} />
+                            <span className="hidden sm:inline">Багрепорт</span>
+                          </button>
+                          <button
+                            type="button"
+                            className={`lbt-btn text-xs min-h-[28px] py-0.5 px-2 ${bookmarkedIds.has(`q-${q.id}`) ? 'sel' : ''}`}
+                            title="Сохранить вопрос в конспект для повторения"
+                            onClick={() =>
+                              handleToggleBookmark({
+                                id: `q-${q.id}`,
+                                kind: 'question',
+                                title: `Вопрос: ${q.text.slice(0, 70)}`,
+                                text: q.text,
+                                topicId: topic.id,
+                                topicTitle: topic.title,
+                                courseId: topic.courseId,
+                                blockIdx,
+                                savedAt: new Date().toISOString(),
+                              })
+                            }
+                          >
+                            <NeonIcon name="star" color={bookmarkedIds.has(`q-${q.id}`) ? 'amber' : 'muted'} size={12} />
+                            <span className="hidden sm:inline">{bookmarkedIds.has(`q-${q.id}`) ? 'В конспекте' : 'В закладки'}</span>
+                          </button>
+                        </div>
                       </div>
 
                       {q.images && q.images.filter((img) => img.hasFile && img.url).length > 0 && (
@@ -2300,6 +2327,14 @@ export function CoursesTab({
           </div>
         )}
         {renderBookmarksModal()}
+        <BugReportModal
+          question={bugReportQuestion}
+          previewMode={previewMode}
+          userId={userId}
+          userName={userName}
+          onClose={() => setBugReportQuestion(null)}
+          onNotify={onNotify}
+        />
       </div>
     );
   }
