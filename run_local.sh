@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Локальный запуск Telegram Learning Bot БЕЗ Docker.
+# Локальный запуск Learn-By-Tests (LBT) БЕЗ Docker.
 # Поддерживает автоматическую проверку/запуск PostgreSQL, ротацию логов,
 # сборку через Maven (./mvnw или mvn) и плавную остановку по Ctrl+C.
 # ==============================================================================
@@ -266,7 +266,7 @@ fi
 LOG_FILE="$PROJECT_DIR/logs/backend.log"
 
 echo "=========================================================="
-echo ">>> Telegram Learning Bot запускается"
+echo ">>> Learn-By-Tests (LBT) запускается"
 echo ">>> Веб-портал:    http://localhost:$SERVER_PORT"
 echo ">>> База данных:   $DB_URL"
 echo ">>> Файл логов:    $LOG_FILE"
@@ -331,7 +331,7 @@ done
 
 if [ "$STARTED" = "1" ]; then
     echo "✅ Приложение успешно запущено!"
-    echo "   Telegram Learning Bot готов к работе."
+    echo "   Learn-By-Tests (LBT) готов к работе."
     echo "   Смотреть логи: tail -f $LOG_FILE"
 else
     echo "⚠️  Не дождались строки 'Started TelegramLearningBotApplication' за 60 секунд, но процесс продолжает работать."

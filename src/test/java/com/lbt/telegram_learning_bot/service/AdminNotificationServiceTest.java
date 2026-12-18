@@ -162,12 +162,12 @@ class AdminNotificationServiceTest {
         verify(vkMessageSender).sendText(eq(2002L), vkMsg.capture());
 
         assertThat(tgMsg.getValue())
-                .contains("Сервер успешно запущен")
+                .contains("Сервер Learn-By-Tests (LBT) успешно запущен")
                 .contains("Telegram-бот: активен")
                 .contains("Бот ВКонтакте: активен")
                 .contains("https://example.com");
         assertThat(vkMsg.getValue())
-                .contains("Сервер успешно запущен")
+                .contains("Сервер Learn-By-Tests (LBT) успешно запущен")
                 .contains("МСК")
                 .contains("боевой (Telegram / VK)")
                 .contains("https://example.com");

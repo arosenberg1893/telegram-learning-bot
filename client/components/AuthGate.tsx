@@ -120,8 +120,8 @@ export function AuthGate({
             <NeonIcon name="bot" color="cyan" size={22} />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-[#e8ecf3] tracking-tight">Вход в систему</h2>
-            <p className="text-xs text-[#8b94a8]">Через официального бота Telegram или ВКонтакте</p>
+            <h2 className="text-lg font-bold text-[#e8ecf3] tracking-tight">Вход в Learn-By-Tests</h2>
+            <p className="text-xs text-[#8b94a8]">Платформа LBT · через официального бота Telegram или ВКонтакте</p>
           </div>
         </div>
 

@@ -35,7 +35,7 @@ import java.util.stream.Collectors;
 public class GoogleDriveStorageService implements CloudStorageService {
 
     private static final JsonFactory JSON_FACTORY = GsonFactory.getDefaultInstance();
-    private static final String APPLICATION_NAME = "LBT Telegram Learning Bot";
+    private static final String APPLICATION_NAME = "Learn-By-Tests (LBT)";
 
     @Value("${google.drive.client.id:}")
     private String clientId;

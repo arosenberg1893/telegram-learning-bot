@@ -331,7 +331,7 @@ export default function App() {
             <NeonIcon name="bot" color="cyan" size={22} />
           </div>
           <div>
-            <h1 className="hero-title m-0 leading-tight">Учебный портал</h1>
+            <h1 className="hero-title m-0 leading-tight">Learn-By-Tests</h1>
             {(!backendOnline || previewMode || session?.admin) && (
               <div className="text-xs text-[#8b94a8] flex items-center gap-2">
                 <NeonDot color={backendOnline ? 'green' : 'amber'} />

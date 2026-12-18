@@ -93,7 +93,7 @@ public class AdminNotificationService {
         boolean vkReady = vkMessageSender != null;
 
         String startedAt = ZonedDateTime.now(MOSCOW_ZONE).format(STARTUP_TIME_FORMAT) + " МСК";
-        String header = "🟢 Сервер успешно запущен";
+        String header = "🟢 Сервер Learn-By-Tests (LBT) успешно запущен";
 
         List<String> lines = new ArrayList<>();
         lines.add("• Время запуска: " + startedAt);

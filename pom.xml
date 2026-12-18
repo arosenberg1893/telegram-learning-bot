@@ -11,8 +11,8 @@
 	<groupId>com.lbt</groupId>
 	<artifactId>telegram-learning-bot</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
-	<name>telegram-learning-bot</name>
-	<description>Demo project for Spring Boot</description>
+	<name>Learn-By-Tests</name>
+	<description>Learn-By-Tests (LBT) — educational platform for Telegram and VK</description>
 	<url/>
 	<licenses>
 		<license/>
