@@ -2,6 +2,7 @@
 set -euo pipefail
 
 mkdir -p "${COURSE_IMAGES_PATH:-./course_images}"
+mkdir -p ./logs
 
 # Render.com (и другие PaaS) часто передают подключение в DATABASE_URL формата
 # postgres://user:password@host:port/dbname или postgresql://...

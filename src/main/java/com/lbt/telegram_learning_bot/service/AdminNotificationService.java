@@ -10,6 +10,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -102,6 +103,65 @@ public class AdminNotificationService {
         lines.add("• Режим авторизации: " + (testingMode ? "тестовый (TESTING_MODE=true)" : "боевой (Telegram / VK)"));
         if (appPortalUrl != null && !appPortalUrl.isBlank()) {
             lines.add("• Портал: " + appPortalUrl.trim());
+        }
+
+        deliverAlert(header, lines);
+    }
+
+    @EventListener(ContextClosedEvent.class)
+    public void onContextClosed() {
+        if (!startupNotificationEnabled) {
+            return;
+        }
+        try {
+            notifyServerStopped("Штатная остановка (сигнал завершения процесса / Ctrl+C)");
+        } catch (Exception e) {
+            log.warn("Failed to send shutdown admin notification: {}", e.getMessage());
+        }
+    }
+
+    public void notifyServerStopped(String reason) {
+        if (!startupNotificationEnabled) {
+            return;
+        }
+        String stoppedAt = ZonedDateTime.now(MOSCOW_ZONE).format(STARTUP_TIME_FORMAT) + " МСК";
+        String header = "🔴 Сервер Learn-By-Tests (LBT) остановлен";
+
+        List<String> lines = new ArrayList<>();
+        lines.add("• Время остановки: " + stoppedAt);
+        if (reason != null && !reason.isBlank()) {
+            lines.add("• Причина: " + reason.trim());
+        }
+        if (appPortalUrl != null && !appPortalUrl.isBlank()) {
+            lines.add("• Портал: " + appPortalUrl.trim());
+        }
+
+        deliverAlert(header, lines);
+    }
+
+    public void notifyLogArchiveResult(boolean scheduled, String fileName, Map<String, Boolean> uploadResults, Throwable error) {
+        String header = error == null
+                ? (scheduled ? "📋 Плановая архивация логов сервера завершена" : "📋 Архивация логов сервера завершена")
+                : (scheduled ? "🚨 Ошибка плановой архивации логов сервера" : "🚨 Ошибка архивации логов сервера");
+
+        List<String> lines = new ArrayList<>();
+        if (error != null) {
+            String errMsg = error.getMessage() != null && !error.getMessage().isBlank()
+                    ? truncate(error.getMessage(), 350)
+                    : error.getClass().getSimpleName();
+            lines.add("Причина: " + errMsg);
+        } else {
+            if (fileName != null && !fileName.isBlank()) {
+                lines.add("Файл: " + fileName);
+            }
+            if (uploadResults == null || uploadResults.isEmpty()) {
+                lines.add("Облачные хранилища: облака не настроены");
+            } else {
+                for (Map.Entry<String, Boolean> entry : uploadResults.entrySet()) {
+                    String status = Boolean.TRUE.equals(entry.getValue()) ? "✅ выгружен" : "❌ ошибка";
+                    lines.add("• " + entry.getKey() + ": " + status);
+                }
+            }
         }
 
         deliverAlert(header, lines);

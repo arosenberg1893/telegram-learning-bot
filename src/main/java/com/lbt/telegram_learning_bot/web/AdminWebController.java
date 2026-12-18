@@ -8,6 +8,7 @@ import com.lbt.telegram_learning_bot.repository.*;
 import com.lbt.telegram_learning_bot.service.*;
 import com.lbt.telegram_learning_bot.web.dto.WebDtos.*;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -43,7 +44,14 @@ public class AdminWebController {
     private final ImageStorageService imageStorageService;
     private final BackupService backupService;
     private final MaintenanceModeService maintenanceModeService;
+    private final ServerLogService serverLogService;
     private final ObjectMapper objectMapper;
+    private AdminNotificationService adminNotificationService;
+
+    @Autowired(required = false)
+    public void setAdminNotificationService(AdminNotificationService adminNotificationService) {
+        this.adminNotificationService = adminNotificationService;
+    }
 
     @GetMapping("/overview")
     @Transactional(readOnly = true)
@@ -303,6 +311,29 @@ public class AdminWebController {
     public Map<String, Object> toggleMaintenance() {
         maintenanceModeService.toggleMaintenance();
         return Map.of("maintenanceMode", maintenanceModeService.isMaintenance());
+    }
+
+    @PostMapping("/logs/upload")
+    public Map<String, Object> uploadLogsToCloud() throws Exception {
+        ServerLogService.LogArchiveResult res = serverLogService.uploadCurrentLogsToCloud();
+        if (adminNotificationService != null) {
+            adminNotificationService.notifyLogArchiveResult(false, res.fileName(), res.uploadResults(), null);
+        }
+        return Map.of(
+                "uploaded", true,
+                "fileName", res.fileName(),
+                "sizeBytes", res.sizeBytes(),
+                "uploadResults", res.uploadResults()
+        );
+    }
+
+    @GetMapping("/logs/download")
+    public ResponseEntity<byte[]> downloadCurrentLog() {
+        byte[] bytes = serverLogService.getCurrentLogBytes();
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.TEXT_PLAIN);
+        headers.set(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"backend.log\"");
+        return ResponseEntity.ok().headers(headers).body(bytes);
     }
 
     private void validateBackupFileName(String fileName) {

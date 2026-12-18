@@ -537,6 +537,39 @@ export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps
     }
   };
 
+  const handleUploadLogs = async () => {
+    if (previewMode) {
+      onNotify('Логи сервера выгружены в облако в предпросмотре (Яндекс.Диск, Google Drive)');
+      return;
+    }
+    setBusy(true);
+    try {
+      onNotify('Выгружаем снимок логов сервера в облако...');
+      const res = await api.adminUploadLogs();
+      const cloudOk = Object.entries(res.uploadResults || {})
+        .filter(([, ok]) => ok)
+        .map(([k]) => k)
+        .join(', ');
+      onNotify(cloudOk ? `Логи выгружены в облако: ${res.fileName} (${cloudOk})` : `Логи выгружены: ${res.fileName}`);
+    } catch (err) {
+      onNotify(err instanceof ApiError ? err.message : 'Ошибка выгрузки логов');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDownloadLog = () => {
+    if (previewMode) {
+      const demoLog = `=== Learn-By-Tests (LBT) Demo Server Log ===\nTimestamp: ${new Date().toISOString()}\nStatus: Running in preview mode\nSpring Boot: 8080 offline\n`;
+      triggerTextFileDownload(demoLog, 'backend.log');
+      onNotify('Скачан пример логов сервера');
+      return;
+    }
+    api.adminDownloadLog().catch((err) =>
+      onNotify(err instanceof ApiError ? err.message : 'Ошибка скачивания логов')
+    );
+  };
+
   const openBugCount = bugReports.filter((r) => r.status === 'OPEN').length;
   const resolvedBugCount = bugReports.length - openBugCount;
   const filteredReports = filterBugReports(bugReports, reportFilter, reportQuery);
@@ -1232,6 +1265,40 @@ export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps
                 ))}
               </div>
             )}
+          </div>
+
+          <div className="lbt-card space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="lbt-card-title mb-0">
+                  <NeonIcon name="terminal" color="cyan" size={15} />
+                  Архивация логов сервера (.txt)
+                </span>
+                <p className="text-xs text-[#8b94a8] mt-1 leading-relaxed">
+                  Логи бэкенда автоматически выгружаются в облачные хранилища каждый час (папка <code className="text-[#4fc3f7]">server_logs</code>). Вы также можете запустить выгрузку вручную или скачать текущий лог.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="lbt-btn text-xs min-h-[32px] py-1 px-3"
+                  onClick={handleDownloadLog}
+                >
+                  <NeonIcon name="download" color="cyan" size={14} />
+                  Скачать backend.log (.txt)
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="lbt-btn primary text-xs min-h-[32px] py-1 px-3"
+                  onClick={handleUploadLogs}
+                >
+                  <NeonIcon name="upload" color="green" size={14} />
+                  Выгрузить логи в облако
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

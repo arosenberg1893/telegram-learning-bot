@@ -113,14 +113,15 @@ public class GoogleDriveStorageService implements CloudStorageService {
         }
 
         boolean isBackup = fileName.startsWith("backup_");
-        String folderName = isBackup ? "bd_dumps" : "temp_pdf";
+        boolean isLog = fileName.startsWith("log_");
+        String folderName = isBackup ? "bd_dumps" : (isLog ? "server_logs" : "temp_pdf");
 
         // Получаем ID папки назначения внутри lbt_bot_storage
         String targetFolderId = getOrCreateFolder(folderName, rootFolderId);
 
-        // Генерируем уникальное имя для временных PDF, для бэкапов оставляем оригинальное
+        // Генерируем уникальное имя для временных PDF, для бэкапов и логов оставляем оригинальное
         String remoteFileName;
-        if (isBackup) {
+        if (isBackup || isLog) {
             remoteFileName = fileName;
         } else {
             // Для PDF добавляем уникальный префикс, чтобы не было коллизий
@@ -160,7 +161,7 @@ public class GoogleDriveStorageService implements CloudStorageService {
             log.info("Public link: {}", publicLink);
 
             // Для временных PDF планируем удаление через 15 минут
-            if (!isBackup) {
+            if (!isBackup && !isLog) {
                 scheduleDeletion(uploadedFile.getId());
             }
 
@@ -182,8 +183,10 @@ public class GoogleDriveStorageService implements CloudStorageService {
             return Collections.emptyList();
         }
 
-        String bdDumpsFolderId = getOrCreateFolder("bd_dumps", rootFolderId);
-        String query = String.format("name contains '%s' and trashed = false and '%s' in parents", prefix, bdDumpsFolderId);
+        boolean isLog = prefix != null && prefix.startsWith("log_");
+        String folderName = isLog ? "server_logs" : "bd_dumps";
+        String targetFolderId = getOrCreateFolder(folderName, rootFolderId);
+        String query = String.format("name contains '%s' and trashed = false and '%s' in parents", prefix, targetFolderId);
         FileList result = driveService.files().list()
                 .setQ(query)
                 .setFields("files(id, name, createdTime)")

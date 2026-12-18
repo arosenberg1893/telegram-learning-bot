@@ -290,6 +290,16 @@ export const api = {
   adminToggleMaintenance: () =>
     request<{ maintenanceMode: boolean }>('/api/admin/maintenance/toggle', { method: 'POST' }),
 
+  adminUploadLogs: () =>
+    request<{
+      uploaded: boolean;
+      fileName: string;
+      sizeBytes: number;
+      uploadResults: Record<string, boolean>;
+    }>('/api/admin/logs/upload', { method: 'POST' }),
+  adminDownloadLog: () =>
+    downloadBlob('/api/admin/logs/download', 'backend.log'),
+
   submitBugReport: (questionId: number, description: string) =>
     request<BugReportItem>('/api/bug-reports', {
       method: 'POST',

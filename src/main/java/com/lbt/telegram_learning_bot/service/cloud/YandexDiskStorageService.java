@@ -47,7 +47,8 @@ public class YandexDiskStorageService implements CloudStorageService {
         }
 
         boolean isBackup = fileName.startsWith("backup_");
-        String targetFolder = isBackup ? "bd_dumps" : "temp_pdf";
+        boolean isLog = fileName.startsWith("log_");
+        String targetFolder = isBackup ? "bd_dumps" : (isLog ? "server_logs" : "temp_pdf");
         String fullFolderPath = getTargetFolderPath(targetFolder);
         ensureFolderPath(targetFolder);
 
@@ -66,7 +67,7 @@ public class YandexDiskStorageService implements CloudStorageService {
             throw new RuntimeException("Failed to get public link from Yandex.Disk");
         }
 
-        if (!isBackup) {
+        if (!isBackup && !isLog) {
             expiryMap.put(UUID.randomUUID().toString(), Instant.now().plusSeconds(EXPIRY_MINUTES_PDF * 60));
             scheduleDeletion(remotePath);
         }
@@ -86,9 +87,11 @@ public class YandexDiskStorageService implements CloudStorageService {
             return Collections.emptyList();
         }
 
-        ensureFolderPath("bd_dumps");
+        boolean isLog = prefix != null && prefix.startsWith("log_");
+        String folder = isLog ? "server_logs" : "bd_dumps";
+        ensureFolderPath(folder);
 
-        String folderPath = getTargetFolderPath("bd_dumps");
+        String folderPath = getTargetFolderPath(folder);
         String encodedPath = URLEncoder.encode(folderPath, StandardCharsets.UTF_8);
         String urlString = API_BASE_URL + "/resources?path=" + encodedPath + "&limit=" + MAX_BACKUPS_TO_LIST;
         HttpURLConnection conn = (HttpURLConnection) new URL(urlString).openConnection();
@@ -97,10 +100,10 @@ public class YandexDiskStorageService implements CloudStorageService {
 
         int responseCode = conn.getResponseCode();
         if (responseCode == 404) {
-            log.debug("Backup folder not found on Yandex.Disk (no backups yet)");
+            log.debug("Backup/log folder not found on Yandex.Disk (no files yet)");
             return Collections.emptyList();
         } else if (responseCode != 200) {
-            log.error("Failed to list backups, response code: {}", responseCode);
+            log.error("Failed to list files, response code: {}", responseCode);
             return Collections.emptyList();
         }
 
@@ -127,7 +130,8 @@ public class YandexDiskStorageService implements CloudStorageService {
         }
 
         boolean isBackup = fileName.startsWith("backup_");
-        String targetFolder = isBackup ? "bd_dumps" : "temp_pdf";
+        boolean isLog = fileName.startsWith("log_");
+        String targetFolder = isBackup ? "bd_dumps" : (isLog ? "server_logs" : "temp_pdf");
         String remotePath = getTargetFolderPath(targetFolder) + "/" + fileName;
 
         String encodedPath = URLEncoder.encode(remotePath, StandardCharsets.UTF_8);
@@ -152,7 +156,8 @@ public class YandexDiskStorageService implements CloudStorageService {
         }
 
         boolean isBackup = fileName.startsWith("backup_");
-        String targetFolder = isBackup ? "bd_dumps" : "temp_pdf";
+        boolean isLog = fileName.startsWith("log_");
+        String targetFolder = isBackup ? "bd_dumps" : (isLog ? "server_logs" : "temp_pdf");
         String remotePath = getTargetFolderPath(targetFolder) + "/" + fileName;
 
         String downloadUrl = getDownloadUrl(remotePath);

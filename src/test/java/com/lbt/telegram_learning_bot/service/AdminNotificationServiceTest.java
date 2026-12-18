@@ -191,4 +191,42 @@ class AdminNotificationServiceTest {
         verify(vkMessageSender).sendText(eq(2002L), vkMsg.capture());
         assertThat(vkMsg.getValue()).contains("Telegram-бот: не настроен");
     }
+
+    @Test
+    @DisplayName("sends server stopped alert to both Telegram and VK admins")
+    void sendsServerStoppedAlert() {
+        when(adminUserRepository.findAll()).thenReturn(List.of());
+        ReflectionTestUtils.setField(service, "appPortalUrl", "https://example.com");
+
+        service.notifyServerStopped("Штатная остановка (Ctrl+C)");
+
+        ArgumentCaptor<String> tgMsg = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> vkMsg = ArgumentCaptor.forClass(String.class);
+        verify(telegramMessageSender).sendText(eq(1001L), tgMsg.capture());
+        verify(vkMessageSender).sendText(eq(2002L), vkMsg.capture());
+
+        assertThat(tgMsg.getValue())
+                .contains("Сервер Learn-By-Tests (LBT) остановлен")
+                .contains("Штатная остановка (Ctrl+C)")
+                .contains("https://example.com");
+        assertThat(vkMsg.getValue())
+                .contains("Сервер Learn-By-Tests (LBT) остановлен")
+                .contains("МСК")
+                .contains("Штатная остановка (Ctrl+C)");
+    }
+
+    @Test
+    @DisplayName("formats log archive notification for both success and error")
+    void formatsLogArchiveResult() {
+        when(adminUserRepository.findAll()).thenReturn(List.of());
+
+        service.notifyLogArchiveResult(true, "log_2026-12-18_12-00-00.txt", Map.of("Яндекс.Диск", true), null);
+
+        ArgumentCaptor<String> tgMsg = ArgumentCaptor.forClass(String.class);
+        verify(telegramMessageSender).sendText(eq(1001L), tgMsg.capture());
+        assertThat(tgMsg.getValue())
+                .contains("Плановая архивация логов сервера завершена")
+                .contains("log\\_2026-12-18\\_12-00-00.txt")
+                .contains("Яндекс.Диск: ✅ выгружен");
+    }
 }
