@@ -146,4 +146,49 @@ class AdminNotificationServiceTest {
         service.sendHourlyDigest();
         verifyNoInteractions(telegramMessageSender, vkMessageSender);
     }
+
+    @Test
+    @DisplayName("sends server startup alert to both Telegram and VK admins with runtime summary")
+    void sendsServerStartupAlert() {
+        when(adminUserRepository.findAll()).thenReturn(List.of());
+        ReflectionTestUtils.setField(service, "testingMode", false);
+        ReflectionTestUtils.setField(service, "appPortalUrl", "https://example.com");
+
+        service.notifyServerStarted();
+
+        ArgumentCaptor<String> tgMsg = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> vkMsg = ArgumentCaptor.forClass(String.class);
+        verify(telegramMessageSender).sendText(eq(1001L), tgMsg.capture());
+        verify(vkMessageSender).sendText(eq(2002L), vkMsg.capture());
+
+        assertThat(tgMsg.getValue())
+                .contains("Сервер успешно запущен")
+                .contains("Telegram-бот: активен")
+                .contains("Бот ВКонтакте: активен")
+                .contains("https://example.com");
+        assertThat(vkMsg.getValue())
+                .contains("Сервер успешно запущен")
+                .contains("МСК")
+                .contains("боевой (Telegram / VK)")
+                .contains("https://example.com");
+    }
+
+    @Test
+    @DisplayName("skips startup alert when disabled and skips Telegram when token is placeholder")
+    void respectsStartupToggleAndPlaceholderToken() {
+        ReflectionTestUtils.setField(service, "startupNotificationEnabled", false);
+        service.notifyServerStarted();
+        verifyNoInteractions(telegramMessageSender, vkMessageSender);
+
+        ReflectionTestUtils.setField(service, "startupNotificationEnabled", true);
+        ReflectionTestUtils.setField(service, "telegramBotToken", "1234567890:ABCdefGHIjklMNOpqrsTUVwxyz");
+        when(adminUserRepository.findAll()).thenReturn(List.of());
+
+        service.notifyServerStarted();
+
+        verifyNoInteractions(telegramMessageSender);
+        ArgumentCaptor<String> vkMsg = ArgumentCaptor.forClass(String.class);
+        verify(vkMessageSender).sendText(eq(2002L), vkMsg.capture());
+        assertThat(vkMsg.getValue()).contains("Telegram-бот: не настроен");
+    }
 }

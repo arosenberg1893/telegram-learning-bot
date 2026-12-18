@@ -9,15 +9,24 @@ import com.lbt.telegram_learning_bot.vk.VkMessageSender;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
 @Slf4j
 @Service
 public class AdminNotificationService {
+
+    private static final ZoneId MOSCOW_ZONE = ZoneId.of("Europe/Moscow");
+    private static final DateTimeFormatter STARTUP_TIME_FORMAT = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss");
+    private static final String PLACEHOLDER_TG_TOKEN = "1234567890:ABCdefGHIjklMNOpqrsTUVwxyz";
 
     private final AdminUserRepository adminUserRepository;
     private final LinkedAccountRepository linkedAccountRepository;
@@ -32,6 +41,15 @@ public class AdminNotificationService {
 
     @Value("${admin.vk-user-id:}")
     private Long configuredAdminVkId;
+
+    @Value("${admin.startup-notification.enabled:true}")
+    private boolean startupNotificationEnabled = true;
+
+    @Value("${testing.mode:false}")
+    private boolean testingMode = false;
+
+    @Value("${app.portal-url:}")
+    private String appPortalUrl = "";
 
     private final AtomicInteger hourlyTgLogins = new AtomicInteger(0);
     private final AtomicInteger hourlyVkLogins = new AtomicInteger(0);
@@ -49,6 +67,51 @@ public class AdminNotificationService {
         this.linkedAccountRepository = linkedAccountRepository;
         this.telegramMessageSender = telegramMessageSender;
         this.vkMessageSender = vkMessageSender;
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void onApplicationReady() {
+        if (!startupNotificationEnabled) {
+            return;
+        }
+        Thread startupAlertThread = new Thread(() -> {
+            try {
+                notifyServerStarted();
+            } catch (Exception e) {
+                log.warn("Failed to send startup admin notification: {}", e.getMessage());
+            }
+        }, "admin-startup-alert");
+        startupAlertThread.setDaemon(true);
+        startupAlertThread.start();
+    }
+
+    public void notifyServerStarted() {
+        if (!startupNotificationEnabled) {
+            return;
+        }
+        boolean tgReady = isTelegramConfigured();
+        boolean vkReady = vkMessageSender != null;
+
+        String startedAt = ZonedDateTime.now(MOSCOW_ZONE).format(STARTUP_TIME_FORMAT) + " МСК";
+        String header = "🟢 Сервер успешно запущен";
+
+        List<String> lines = new ArrayList<>();
+        lines.add("• Время запуска: " + startedAt);
+        lines.add("• Telegram-бот: " + (tgReady ? "активен" : "не настроен"));
+        lines.add("• Бот ВКонтакте: " + (vkReady ? "активен" : "отключён"));
+        lines.add("• Режим авторизации: " + (testingMode ? "тестовый (TESTING_MODE=true)" : "боевой (Telegram / VK)"));
+        if (appPortalUrl != null && !appPortalUrl.isBlank()) {
+            lines.add("• Портал: " + appPortalUrl.trim());
+        }
+
+        deliverAlert(header, lines);
+    }
+
+    private boolean isTelegramConfigured() {
+        return telegramMessageSender != null
+                && telegramBotToken != null
+                && !telegramBotToken.isBlank()
+                && !PLACEHOLDER_TG_TOKEN.equals(telegramBotToken.trim());
     }
 
     public void notifyBackupResult(boolean scheduled, String fileName, Map<String, Boolean> uploadResults, Throwable error) {
@@ -197,7 +260,7 @@ public class AdminNotificationService {
             return;
         }
 
-        if (telegramMessageSender != null && telegramBotToken != null && !telegramBotToken.isBlank()) {
+        if (isTelegramConfigured()) {
             String tgText = formatTelegramMessage(header, lines);
             for (Long tgUserId : recipients.tgTargets()) {
                 try {
