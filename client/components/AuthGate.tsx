@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { api, ApiError } from '../api';
 import type { AuthSession } from '../types';
 import { NeonIcon } from './NeonIcon';
@@ -32,60 +32,7 @@ export function AuthGate({
   const [botCode, setBotCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  const telegramContainerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!telegramBotUsername || tab !== 'telegram' || !telegramContainerRef.current) return;
-    const win = window as unknown as {
-      onTelegramAuth?: (user: {
-        id?: number;
-        first_name?: string;
-        username?: string;
-        auth_date?: number | string;
-        hash?: string;
-      }) => void;
-    };
-    win.onTelegramAuth = async (user) => {
-      if (!user?.id) return;
-      setBusy(true);
-      setErrorMsg(null);
-      try {
-        const session = await api.loginTelegram({
-          id: user.id,
-          first_name: user.first_name,
-          username: user.username,
-          auth_date: user.auth_date ? String(user.auth_date) : undefined,
-          hash: user.hash,
-        });
-        onAuthenticated(session);
-        onNotify(
-          session.admin
-            ? 'Вход через Telegram: подтверждены права Администратора'
-            : 'Вход через Telegram: профиль Ученика'
-        );
-      } catch (err) {
-        const msg = err instanceof ApiError ? err.message : 'Ошибка Telegram авторизации';
-        setErrorMsg(msg);
-        onNotify(msg);
-      } finally {
-        setBusy(false);
-      }
-    };
-
-    const container = telegramContainerRef.current;
-    container.innerHTML = '';
-    const script = document.createElement('script');
-    script.src = 'https://telegram.org/js/telegram-widget.js?22';
-    script.setAttribute('data-telegram-login', telegramBotUsername);
-    script.setAttribute('data-size', 'large');
-    script.setAttribute('data-userpic', 'true');
-    script.setAttribute('data-radius', '8');
-    script.setAttribute('data-onauth', 'onTelegramAuth(user)');
-    script.setAttribute('data-request-access', 'write');
-    script.async = true;
-    container.appendChild(script);
-  }, [telegramBotUsername, tab, onAuthenticated, onNotify]);
+  const cleanTgUsername = telegramBotUsername ? telegramBotUsername.replace(/^@/, '').trim() : '';
 
   const handleTestLogin = async (role: 'ADMIN' | 'STUDENT') => {
     setBusy(true);
@@ -303,29 +250,24 @@ export function AuthGate({
 
         {tab === 'telegram' && (
           <div className="space-y-3.5 pt-1">
-            {telegramBotUsername && (
-              <div className="space-y-2.5 text-center p-3 rounded-lg bg-[#0d0f14] border border-[#2a3040]">
-                <p className="text-xs text-[#8b94a8]">
-                  Быстрый вход через виджет Telegram с проверкой подписи:
-                </p>
-                <div ref={telegramContainerRef} className="flex justify-center my-1.5" />
-                <a
-                  href={`https://t.me/${telegramBotUsername}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-xs text-[#4fc3f7] hover:underline inline-flex items-center gap-1"
-                >
-                  <NeonIcon name="bot" color="cyan" size={12} />
-                  Открыть бота @{telegramBotUsername} в Telegram
-                </a>
-              </div>
-            )}
-
             <form onSubmit={handleBotCode} className="space-y-3 p-3 rounded-lg bg-[#0d0f14] border border-[#2a3040]">
               <p className="text-xs text-[#8b94a8] leading-relaxed">
                 Откройте нашего Telegram-бота и отправьте <code className="text-[#4fc3f7]">/web</code> (или нажмите{' '}
                 <strong className="text-[#e8ecf3]">«Получить код для входа»</strong>), затем введите 6-значный код:
               </p>
+              {cleanTgUsername && (
+                <div>
+                  <a
+                    href={`https://t.me/${cleanTgUsername}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-xs text-[#4fc3f7] hover:underline inline-flex items-center gap-1"
+                  >
+                    <NeonIcon name="bot" color="cyan" size={12} />
+                    Открыть бота @{cleanTgUsername} в Telegram
+                  </a>
+                </div>
+              )}
               <input
                 className="lbt-input font-mono uppercase tracking-widest text-center text-sm"
                 placeholder="Код из Telegram (например: X7K2M9)"
