@@ -8,7 +8,6 @@ interface AuthGateProps {
   backendOnline: boolean;
   testingMode: boolean;
   testingPasswordRequired?: boolean;
-  googleClientId?: string | null;
   telegramBotUsername?: string | null;
   maintenanceMode: boolean;
   onAuthenticated: (session: AuthSession) => void;
@@ -16,119 +15,38 @@ interface AuthGateProps {
   onNotify: (msg: string) => void;
 }
 
-type AuthTab = 'email' | 'google' | 'telegram' | 'botcode' | 'guest';
+type AuthTab = 'telegram' | 'vk';
 
 export function AuthGate({
   backendOnline,
   testingMode,
   testingPasswordRequired,
-  googleClientId,
   telegramBotUsername,
   maintenanceMode,
   onAuthenticated,
   onEnterPreview,
   onNotify,
 }: AuthGateProps) {
-  const [tab, setTab] = useState<AuthTab>('email');
-
-  // Email OTP state
-  const [email, setEmail] = useState('');
-  const [emailCode, setEmailCode] = useState('');
-  const [emailStep, setEmailStep] = useState<1 | 2>(1);
-  const [resendCooldown, setResendCooldown] = useState(0);
-
-  // Testing mode state
+  const [tab, setTab] = useState<AuthTab>('telegram');
   const [testPassword, setTestPassword] = useState('');
-
-  // Google state
-  const [googleEmail, setGoogleEmail] = useState('rosenberg1893@gmail.com');
-  const [googleName, setGoogleName] = useState('');
-  const [showManualGoogle, setShowManualGoogle] = useState(false);
-
-  // Bot code state
   const [botCode, setBotCode] = useState('');
-
-  // Guest state
-  const [studentName, setStudentName] = useState('');
-
-  // General state
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const googleBtnRef = useRef<HTMLDivElement>(null);
   const telegramContainerRef = useRef<HTMLDivElement>(null);
 
-  // Resend cooldown timer
-  useEffect(() => {
-    if (resendCooldown <= 0) return;
-    const interval = setInterval(() => {
-      setResendCooldown((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [resendCooldown]);
-
-  // Google Identity Services (One Tap / Sign-In Button)
-  useEffect(() => {
-    if (!googleClientId || tab !== 'google') return;
-    const win = window as any;
-
-    const initGsi = () => {
-      if (!win.google?.accounts?.id || !googleBtnRef.current) return;
-      win.google.accounts.id.initialize({
-        client_id: googleClientId,
-        callback: async (res: any) => {
-          if (!res?.credential) return;
-          setBusy(true);
-          setErrorMsg(null);
-          try {
-            const session = await api.loginGoogle(res.credential);
-            onAuthenticated(session);
-            onNotify(
-              session.admin
-                ? 'Вход через Google: подтверждены права Администратора'
-                : 'Вход через Google: профиль Ученика'
-            );
-          } catch (err) {
-            const msg = err instanceof ApiError ? err.message : 'Ошибка авторизации через Google';
-            setErrorMsg(msg);
-            onNotify(msg);
-          } finally {
-            setBusy(false);
-          }
-        },
-      });
-
-      win.google.accounts.id.renderButton(googleBtnRef.current, {
-        theme: 'filled_black',
-        size: 'large',
-        shape: 'rectangular',
-        text: 'signin_with',
-        locale: 'ru',
-        width: 320,
-      });
-    };
-
-    if (win.google?.accounts?.id) {
-      initGsi();
-    } else {
-      const existing = document.getElementById('gsi-client-script');
-      if (!existing) {
-        const s = document.createElement('script');
-        s.id = 'gsi-client-script';
-        s.src = 'https://accounts.google.com/gsi/client';
-        s.async = true;
-        s.defer = true;
-        s.onload = initGsi;
-        document.head.appendChild(s);
-      }
-    }
-  }, [googleClientId, tab, onAuthenticated, onNotify]);
-
-  // Telegram Login Widget
   useEffect(() => {
     if (!telegramBotUsername || tab !== 'telegram' || !telegramContainerRef.current) return;
-    const win = window as any;
-    win.onTelegramAuth = async (user: any) => {
+    const win = window as unknown as {
+      onTelegramAuth?: (user: {
+        id?: number;
+        first_name?: string;
+        username?: string;
+        auth_date?: number | string;
+        hash?: string;
+      }) => void;
+    };
+    win.onTelegramAuth = async (user) => {
       if (!user?.id) return;
       setBusy(true);
       setErrorMsg(null);
@@ -169,121 +87,6 @@ export function AuthGate({
     container.appendChild(script);
   }, [telegramBotUsername, tab, onAuthenticated, onNotify]);
 
-  // Handle Request Email OTP
-  const handleRequestCode = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email.trim() || !email.includes('@')) {
-      setErrorMsg('Введите корректный email адрес');
-      return;
-    }
-    setBusy(true);
-    setErrorMsg(null);
-
-    if (!backendOnline) {
-      const mockCode = '739102';
-      (window as any).__mockEmailCode = mockCode;
-      setEmailStep(2);
-      setResendCooldown(60);
-      onNotify(`Код для входа: ${mockCode}`);
-      setBusy(false);
-      return;
-    }
-
-    try {
-      await api.requestEmailCode(email.trim());
-      setEmailStep(2);
-      setResendCooldown(60);
-      onNotify(`Код для входа сформирован для ${email.trim()}`);
-    } catch (err) {
-      const msg = err instanceof ApiError ? err.message : 'Ошибка при запросе кода';
-      setErrorMsg(msg);
-      onNotify(msg);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const verifyCodeValue = async (rawCode: string) => {
-    const cleanCode = rawCode.trim();
-    if (!cleanCode) {
-      setErrorMsg('Введите 6-значный код подтверждения');
-      return;
-    }
-    setBusy(true);
-    setErrorMsg(null);
-
-    if (!backendOnline) {
-      const expected = (window as any).__mockEmailCode || '739102';
-      if (cleanCode !== expected && cleanCode !== '123456') {
-        setErrorMsg(`Неверный код. Введите ${expected} или 123456`);
-        setBusy(false);
-        return;
-      }
-      const isAdmin = email.trim().toLowerCase() === 'rosenberg1893@gmail.com';
-      onAuthenticated({
-        token: 'preview-email-token',
-        userId: isAdmin ? -1 : -205,
-        name: `${email.trim().split('@')[0]} (Email)`,
-        admin: isAdmin,
-        platforms: ['TELEGRAM'],
-      });
-      onNotify(isAdmin ? 'Вход выполнен: Администратор' : 'Вход выполнен: Ученик');
-      setBusy(false);
-      return;
-    }
-
-    try {
-      const session = await api.verifyEmailCode(email.trim(), cleanCode);
-      onAuthenticated(session);
-      onNotify(
-        session.admin
-          ? `Вход выполнен (${email.trim()}): Права Администратора`
-          : `Вход выполнен (${email.trim()}): Профиль Ученика`
-      );
-    } catch (err) {
-      const msg = err instanceof ApiError ? err.message : 'Неверный код или срок его действия истёк';
-      setErrorMsg(msg);
-      onNotify(msg);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  // Handle Verify Email OTP
-  const handleVerifyCode = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await verifyCodeValue(emailCode);
-  };
-
-  // Handle Resend Email OTP
-  const handleResendCode = async () => {
-    if (resendCooldown > 0 || !email.trim()) return;
-    setBusy(true);
-    setErrorMsg(null);
-
-    if (!backendOnline) {
-      const mockCode = '739102';
-      (window as any).__mockEmailCode = mockCode;
-      setResendCooldown(60);
-      onNotify(`Код для входа: ${mockCode}`);
-      setBusy(false);
-      return;
-    }
-
-    try {
-      await api.requestEmailCode(email.trim());
-      setResendCooldown(60);
-      onNotify('Новый код отправлен');
-    } catch (err) {
-      const msg = err instanceof ApiError ? err.message : 'Ошибка при повторной отправке';
-      setErrorMsg(msg);
-      onNotify(msg);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  // Handle Testing Login
   const handleTestLogin = async (role: 'ADMIN' | 'STUDENT') => {
     setBusy(true);
     setErrorMsg(null);
@@ -320,58 +123,22 @@ export function AuthGate({
     }
   };
 
-  // Direct Google Login
-  const handleDirectGoogleLogin = async (emailToUse: string, nameToUse?: string) => {
-    setBusy(true);
-    setErrorMsg(null);
-
-    if (!backendOnline) {
-      const isAdmin = emailToUse.trim().toLowerCase() === 'rosenberg1893@gmail.com';
-      onAuthenticated({
-        token: 'preview-google-token',
-        userId: isAdmin ? -1 : -300,
-        name: `${emailToUse.split('@')[0]} (Google)`,
-        admin: isAdmin,
-        platforms: ['TELEGRAM'],
-      });
-      onNotify(isAdmin ? 'Вход через Google: права Администратора' : 'Вход через Google: профиль Ученика');
-      setBusy(false);
-      return;
-    }
-
-    try {
-      const session = await api.loginGoogle(undefined, emailToUse.trim(), nameToUse?.trim());
-      onAuthenticated(session);
-      onNotify(
-        session.admin
-          ? `Вход через Google (${emailToUse}): Права Администратора`
-          : `Вход через Google (${emailToUse}): Профиль Ученика`
-      );
-    } catch (err) {
-      const msg = err instanceof ApiError ? err.message : 'Ошибка входа через Google';
-      setErrorMsg(msg);
-      onNotify(msg);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  // Bot Code Login
   const handleBotCode = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!botCode.trim()) return;
     setBusy(true);
     setErrorMsg(null);
 
+    const isVkTab = tab === 'vk';
     if (!backendOnline) {
       onAuthenticated({
         token: 'preview-bot-token',
         userId: -400,
-        name: 'Ученик (TG #400)',
+        name: isVkTab ? 'Ученик (VK #400)' : 'Ученик (TG #400)',
         admin: false,
-        platforms: ['TELEGRAM'],
+        platforms: [isVkTab ? 'VK' : 'TELEGRAM'],
       });
-      onNotify('Вход по коду бота выполнен');
+      onNotify(isVkTab ? 'Вход через бота ВКонтакте выполнен' : 'Вход через Telegram-бота выполнен');
       setBusy(false);
       return;
     }
@@ -381,43 +148,11 @@ export function AuthGate({
       onAuthenticated(session);
       onNotify(
         session.admin
-          ? 'Вход выполнен: учётная запись Администратора Telegram'
-          : 'Вход выполнен: учётная запись Ученика Telegram'
+          ? 'Вход выполнен: учётная запись Администратора'
+          : 'Вход выполнен: учётная запись Ученика'
       );
     } catch (err) {
-      const msg = err instanceof ApiError ? err.message : 'Не удалось войти по коду бота';
-      setErrorMsg(msg);
-      onNotify(msg);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  // Quick Guest Login
-  const handleStudentQuick = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setErrorMsg(null);
-
-    if (!backendOnline) {
-      onAuthenticated({
-        token: 'preview-guest-token',
-        userId: -500,
-        name: studentName.trim() || 'Веб-ученик',
-        admin: false,
-        platforms: [],
-      });
-      onNotify('Учебная сессия создана');
-      setBusy(false);
-      return;
-    }
-
-    try {
-      const session = await api.loginStudent(studentName.trim() || 'Веб-ученик');
-      onAuthenticated(session);
-      onNotify('Учебная сессия создана');
-    } catch (err) {
-      const msg = err instanceof ApiError ? err.message : 'Ошибка входа';
+      const msg = err instanceof ApiError ? err.message : 'Не удалось войти по коду из бота';
       setErrorMsg(msg);
       onNotify(msg);
     } finally {
@@ -430,7 +165,6 @@ export function AuthGate({
   return (
     <div className="max-w-md mx-auto mt-6">
       <div className="lbt-card space-y-4">
-        {/* Header */}
         <div className="flex items-center gap-3">
           <div
             className="w-10 h-10 rounded-xl flex items-center justify-center border border-[#2a3040]"
@@ -440,13 +174,10 @@ export function AuthGate({
           </div>
           <div>
             <h2 className="text-lg font-bold text-[#e8ecf3] tracking-tight">Вход в систему</h2>
-            <p className="text-xs text-[#8b94a8]">
-              Одноразовый код email, Google, Telegram или быстрый гость
-            </p>
+            <p className="text-xs text-[#8b94a8]">Через официального бота Telegram или ВКонтакте</p>
           </div>
         </div>
 
-        {/* Maintenance mode banner */}
         {maintenanceMode && (
           <div className="p-3 rounded-lg border border-[#f59e0b]/40 bg-[#f59e0b]/10 text-xs text-[#fbbf24] flex items-center gap-2">
             <NeonIcon name="wrench" color="amber" size={15} />
@@ -454,7 +185,6 @@ export function AuthGate({
           </div>
         )}
 
-        {/* Inline error banner */}
         {errorMsg && (
           <div className="p-3 rounded-lg border border-[#ef4444]/40 bg-[#ef4444]/10 text-xs text-[#fca5a5] flex items-start gap-2">
             <NeonIcon name="alert" color="red" size={15} />
@@ -470,7 +200,6 @@ export function AuthGate({
           </div>
         )}
 
-        {/* Backend offline note */}
         {!backendOnline && (
           <div className="p-2.5 rounded-lg border border-[#4fc3f7]/30 bg-[#4fc3f7]/8 text-xs text-[#bae6fd] flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -497,7 +226,6 @@ export function AuthGate({
           </div>
         )}
 
-        {/* Testing mode block (dev mode) */}
         {showDevBox && (
           <div className="p-3.5 rounded-xl border border-dashed border-[#f59e0b]/60 bg-[#f59e0b]/8 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
@@ -543,344 +271,121 @@ export function AuthGate({
           </div>
         )}
 
-        {/* Navigation Tabs */}
-        <div className="grid grid-cols-5 gap-1 pt-1" role="tablist" aria-label="Способы входа">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'email'}
-            className={`lbt-btn flex-col sm:flex-row gap-0.5 sm:gap-1.5 text-[10px] sm:text-xs px-1 py-1.5 min-h-[42px] sm:min-h-[38px] leading-tight ${tab === 'email' ? 'sel' : ''}`}
-            onClick={() => {
-              setTab('email');
-              setErrorMsg(null);
-            }}
-            title="Вход по Email коду"
-          >
-            <NeonIcon name="mail" color="cyan" size={14} />
-            <span>Email</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'google'}
-            className={`lbt-btn flex-col sm:flex-row gap-0.5 sm:gap-1.5 text-[10px] sm:text-xs px-1 py-1.5 min-h-[42px] sm:min-h-[38px] leading-tight ${tab === 'google' ? 'sel' : ''}`}
-            onClick={() => {
-              setTab('google');
-              setErrorMsg(null);
-            }}
-            title="Google OAuth"
-          >
-            <NeonIcon name="globe" color="purple" size={14} />
-            <span>Google</span>
-          </button>
+        {/* Два способа входа: Telegram или ВКонтакте */}
+        <div className="grid grid-cols-2 gap-2 pt-1" role="tablist" aria-label="Способы входа">
           <button
             type="button"
             role="tab"
             aria-selected={tab === 'telegram'}
-            className={`lbt-btn flex-col sm:flex-row gap-0.5 sm:gap-1.5 text-[10px] sm:text-xs px-1 py-1.5 min-h-[42px] sm:min-h-[38px] leading-tight ${tab === 'telegram' ? 'sel' : ''}`}
+            className={`lbt-btn text-xs px-3 py-2 min-h-[40px] ${tab === 'telegram' ? 'sel' : ''}`}
             onClick={() => {
               setTab('telegram');
               setErrorMsg(null);
             }}
-            title="Telegram Widget"
           >
-            <NeonIcon name="bot" color="cyan" size={14} />
-            <span className="sm:hidden">TG</span>
-            <span className="hidden sm:inline">Telegram</span>
+            <NeonIcon name="bot" color="cyan" size={15} />
+            <span>Telegram</span>
           </button>
           <button
             type="button"
             role="tab"
-            aria-selected={tab === 'botcode'}
-            className={`lbt-btn flex-col sm:flex-row gap-0.5 sm:gap-1.5 text-[10px] sm:text-xs px-1 py-1.5 min-h-[42px] sm:min-h-[38px] leading-tight ${tab === 'botcode' ? 'sel' : ''}`}
+            aria-selected={tab === 'vk'}
+            className={`lbt-btn text-xs px-3 py-2 min-h-[40px] ${tab === 'vk' ? 'sel' : ''}`}
             onClick={() => {
-              setTab('botcode');
+              setTab('vk');
               setErrorMsg(null);
             }}
-            title="Код /web из бота"
           >
-            <NeonIcon name="key" color="amber" size={14} />
-            <span className="sm:hidden">Код</span>
-            <span className="hidden sm:inline">Код бота</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'guest'}
-            className={`lbt-btn flex-col sm:flex-row gap-0.5 sm:gap-1.5 text-[10px] sm:text-xs px-1 py-1.5 min-h-[42px] sm:min-h-[38px] leading-tight ${tab === 'guest' ? 'sel' : ''}`}
-            onClick={() => {
-              setTab('guest');
-              setErrorMsg(null);
-            }}
-            title="Гостевой доступ"
-          >
-            <NeonIcon name="user" color="green" size={14} />
-            <span>Гость</span>
+            <NeonIcon name="globe" color="purple" size={15} />
+            <span>ВКонтакте</span>
           </button>
         </div>
 
-        {/* TAB 1: EMAIL OTP (SynMath-inspired 2-step passwordless flow) */}
-        {tab === 'email' && (
-          <div className="space-y-3.5 pt-1">
-            {emailStep === 1 ? (
-              <form onSubmit={handleRequestCode} className="space-y-3">
-                <p className="text-xs text-[#8b94a8] leading-relaxed">
-                  Введите ваш email. Мы отправим 6-значный одноразовый проверочный код. Пароль запоминать не нужно.
-                </p>
-
-                <div>
-                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#8b94a8] mb-1.5">
-                    Адрес электронной почты
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    className="lbt-input"
-                    placeholder="например, user@gmail.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    autoFocus
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  className="lbt-btn primary w-full text-xs py-2.5 flex items-center justify-center gap-2"
-                  disabled={busy || !email.trim()}
-                >
-                  <NeonIcon name="send" color="cyan" size={14} />
-                  {busy ? 'Отправка...' : 'Отправить код для входа'}
-                </button>
-
-                <div className="p-2.5 rounded-lg bg-[#0d0f14]/80 border border-[#2a3040] text-[11px] text-[#8b94a8] leading-relaxed">
-                  👑 <b>Автоматическое определение прав:</b> если указан email создателя{' '}
-                  (<code className="text-[#4fc3f7]">rosenberg1893@gmail.com</code>), система автоматически авторизует вас как Администратора.
-                </div>
-              </form>
-            ) : (
-              <form onSubmit={handleVerifyCode} className="space-y-3.5">
-                <div className="p-2.5 rounded-lg bg-[#0d0f14] border border-[#2a3040] flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-2 truncate">
-                    <NeonIcon name="mail" color="cyan" size={14} />
-                    <span className="text-[#8b94a8]">Код отправлен на:</span>
-                    <strong className="text-[#e8ecf3] font-mono truncate">{email}</strong>
-                  </div>
-                  <button
-                    type="button"
-                    className="text-[11px] text-[#4fc3f7] hover:underline whitespace-nowrap ml-2"
-                    onClick={() => {
-                      setEmailStep(1);
-                      setEmailCode('');
-                      setErrorMsg(null);
-                    }}
-                  >
-                    Изменить
-                  </button>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#8b94a8] mb-1.5 text-center">
-                    6-значный код подтверждения
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={6}
-                    pattern="[0-9]*"
-                    required
-                    autoFocus
-                    placeholder="••••••"
-                    className="lbt-input font-mono text-center text-2xl tracking-[0.4em] font-bold text-[#4fc3f7] bg-[#0d0f14] py-2"
-                    value={emailCode}
-                    onChange={(e) => {
-                      const digits = e.target.value.replace(/\D/g, '').slice(0, 6);
-                      setEmailCode(digits);
-                      if (digits.length === 6 && !busy) {
-                        void verifyCodeValue(digits);
-                      }
-                    }}
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  className="lbt-btn primary w-full text-xs py-2.5 flex items-center justify-center gap-2"
-                  disabled={busy || emailCode.length < 6}
-                >
-                  <NeonIcon name="check" color="green" size={15} />
-                  {busy ? 'Проверка...' : 'Войти в систему'}
-                </button>
-
-                <div className="flex items-center justify-between text-xs pt-1">
-                  <button
-                    type="button"
-                    className="text-[#8b94a8] hover:text-[#e8ecf3] text-[11px]"
-                    onClick={() => {
-                      setEmailStep(1);
-                      setEmailCode('');
-                    }}
-                  >
-                    ← Назад к вводу email
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={resendCooldown > 0 || busy}
-                    className="text-[11px] text-[#4fc3f7] hover:underline disabled:opacity-50 disabled:no-underline"
-                    onClick={handleResendCode}
-                  >
-                    {resendCooldown > 0
-                      ? `Повтор через ${resendCooldown} сек`
-                      : 'Отправить код повторно'}
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        )}
-
-        {/* TAB 2: GOOGLE */}
-        {tab === 'google' && (
-          <div className="space-y-3 pt-1">
-            {googleClientId ? (
-              <div className="space-y-3 text-center">
-                <p className="text-xs text-[#8b94a8]">
-                  Выберите Google-аккаунт во всплывающем окне:
-                </p>
-                <div ref={googleBtnRef} className="flex justify-center my-2" />
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <p className="text-xs text-[#8b94a8] leading-relaxed">
-                  Вход в 1 клик через Google. Если email совпадает с{' '}
-                  <code className="text-[#4fc3f7]">rosenberg1893@gmail.com</code>, вы автоматически получаете права администратора:
-                </p>
-
-                <button
-                  type="button"
-                  className="lbt-btn primary w-full text-xs py-2.5 flex items-center justify-center gap-2"
-                  disabled={busy}
-                  onClick={() => handleDirectGoogleLogin(googleEmail, 'Admin')}
-                >
-                  <NeonIcon name="globe" color="purple" size={16} />
-                  Войти как {googleEmail}
-                </button>
-
-                <div className="pt-1 text-center">
-                  <button
-                    type="button"
-                    className="text-[11px] text-[#4fc3f7] hover:underline"
-                    onClick={() => setShowManualGoogle(!showManualGoogle)}
-                  >
-                    {showManualGoogle ? 'Скрыть выбор аккаунта' : 'Выбрать другой Google email...'}
-                  </button>
-                </div>
-
-                {showManualGoogle && (
-                  <div className="space-y-2 p-3 rounded-lg bg-[#0d0f14] border border-[#2a3040]">
-                    <input
-                      type="email"
-                      className="lbt-input"
-                      placeholder="Ваш Google email"
-                      value={googleEmail}
-                      onChange={(e) => setGoogleEmail(e.target.value)}
-                    />
-                    <button
-                      type="button"
-                      className="lbt-btn text-xs w-full"
-                      disabled={busy || !googleEmail.trim()}
-                      onClick={() => handleDirectGoogleLogin(googleEmail, googleName)}
-                    >
-                      Войти с указанным email
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* TAB 3: TELEGRAM */}
         {tab === 'telegram' && (
-          <div className="space-y-3 pt-1">
-            {telegramBotUsername ? (
-              <div className="space-y-3 text-center">
+          <div className="space-y-3.5 pt-1">
+            {telegramBotUsername && (
+              <div className="space-y-2.5 text-center p-3 rounded-lg bg-[#0d0f14] border border-[#2a3040]">
                 <p className="text-xs text-[#8b94a8]">
-                  Официальный вход через Telegram аккаунт с криптографической проверкой подписи:
+                  Быстрый вход через виджет Telegram с проверкой подписи:
                 </p>
-                <div ref={telegramContainerRef} className="flex justify-center my-2" />
-                <div className="text-center">
-                  <a
-                    href={`https://t.me/${telegramBotUsername}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-xs text-[#4fc3f7] hover:underline inline-flex items-center gap-1"
-                  >
-                    <NeonIcon name="bot" color="cyan" size={12} />
-                    Открыть бота @{telegramBotUsername} в Telegram
-                  </a>
-                </div>
-              </div>
-            ) : (
-              <div className="p-3 rounded-lg bg-[#0d0f14] border border-[#2a3040] text-xs text-[#8b94a8] space-y-2">
-                <p>
-                  Виджет Telegram не настроен на сервере (<code className="text-[#e8ecf3]">TELEGRAM_BOT_USERNAME</code> не задан).
-                </p>
-                <p>Вы можете воспользоваться вкладкой «Код бота» или войти по Email.</p>
+                <div ref={telegramContainerRef} className="flex justify-center my-1.5" />
+                <a
+                  href={`https://t.me/${telegramBotUsername}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-xs text-[#4fc3f7] hover:underline inline-flex items-center gap-1"
+                >
+                  <NeonIcon name="bot" color="cyan" size={12} />
+                  Открыть бота @{telegramBotUsername} в Telegram
+                </a>
               </div>
             )}
 
-            <div className="p-2.5 rounded-lg bg-[#0d0f14] border border-[#2a3040] text-[11px] text-[#8b94a8] leading-relaxed">
-              💡 При совпадении Telegram ID с <code className="text-[#e8ecf3]">ADMIN_TELEGRAM_ID</code> сервер{' '}
-              <b>автоматически даёт права администратора</b>.
+            <form onSubmit={handleBotCode} className="space-y-3 p-3 rounded-lg bg-[#0d0f14] border border-[#2a3040]">
+              <p className="text-xs text-[#8b94a8] leading-relaxed">
+                Откройте нашего Telegram-бота и отправьте <code className="text-[#4fc3f7]">/web</code> (или нажмите{' '}
+                <strong className="text-[#e8ecf3]">«Получить код для входа»</strong>), затем введите 6-значный код:
+              </p>
+              <input
+                className="lbt-input font-mono uppercase tracking-widest text-center text-sm"
+                placeholder="Код из Telegram (например: X7K2M9)"
+                maxLength={10}
+                value={botCode}
+                onChange={(e) => setBotCode(e.target.value)}
+              />
+              <button
+                type="submit"
+                className="lbt-btn primary w-full text-xs"
+                disabled={busy || !botCode.trim()}
+              >
+                <NeonIcon name="key" color="cyan" size={14} />
+                {busy ? 'Проверка...' : 'Войти через Telegram'}
+              </button>
+            </form>
+
+            <div className="p-2.5 rounded-lg bg-[#0d0f14]/80 border border-[#2a3040] text-[11px] text-[#8b94a8] leading-relaxed">
+              При совпадении Telegram ID с <code className="text-[#e8ecf3]">ADMIN_TELEGRAM_ID</code> сервер{' '}
+              <strong className="text-[#e8ecf3]">автоматически выдаёт права администратора</strong>.
             </div>
           </div>
         )}
 
-        {/* TAB 4: BOT CODE (/web) */}
-        {tab === 'botcode' && (
-          <form onSubmit={handleBotCode} className="space-y-3 pt-1">
-            <p className="text-xs text-[#8b94a8] leading-relaxed">
-              Откройте Telegram-бота и отправьте команду <code className="text-[#4fc3f7]">/web</code> для получения
-              одноразового 6-значного кода привязки:
-            </p>
-            <input
-              className="lbt-input font-mono uppercase tracking-widest text-center text-sm"
-              placeholder="Например: X7K2M9"
-              maxLength={10}
-              value={botCode}
-              onChange={(e) => setBotCode(e.target.value)}
-              autoFocus
-            />
-            <button
-              type="submit"
-              className="lbt-btn primary w-full text-xs"
-              disabled={busy || !botCode.trim()}
-            >
-              {busy ? 'Проверка...' : 'Подтвердить код из бота'}
-            </button>
-          </form>
-        )}
+        {tab === 'vk' && (
+          <div className="space-y-3.5 pt-1">
+            <form onSubmit={handleBotCode} className="space-y-3 p-3 rounded-lg bg-[#0d0f14] border border-[#2a3040]">
+              <p className="text-xs text-[#8b94a8] leading-relaxed">
+                Откройте диалог с нашим ботом ВКонтакте, отправьте <code className="text-[#a78bfa]">/web</code> (или
+                нажмите <strong className="text-[#e8ecf3]">«Получить код для входа»</strong>) и введите 6-значный код:
+              </p>
+              <input
+                className="lbt-input font-mono uppercase tracking-widest text-center text-sm"
+                placeholder="Код из ВКонтакте (например: X7K2M9)"
+                maxLength={10}
+                value={botCode}
+                onChange={(e) => setBotCode(e.target.value)}
+                autoFocus
+              />
+              <button
+                type="submit"
+                className="lbt-btn primary w-full text-xs"
+                disabled={busy || !botCode.trim()}
+              >
+                <NeonIcon name="key" color="purple" size={14} />
+                {busy ? 'Проверка...' : 'Войти через ВКонтакте'}
+              </button>
+            </form>
 
-        {/* TAB 5: GUEST / QUICK START */}
-        {tab === 'guest' && (
-          <form onSubmit={handleStudentQuick} className="space-y-3 pt-1">
-            <p className="text-xs text-[#8b94a8] leading-relaxed">
-              Быстрый запуск обучения в браузере без регистрации. Вы сможете привязать Telegram или Email позже в «Настройках».
-            </p>
-            <input
-              className="lbt-input"
-              placeholder="Имя ученика"
-              maxLength={48}
-              value={studentName}
-              onChange={(e) => setStudentName(e.target.value)}
-              autoFocus
-            />
-            <button type="submit" className="lbt-btn primary w-full text-xs" disabled={busy}>
-              <NeonIcon name="book" color="cyan" size={14} />
-              {busy ? 'Создание сессии...' : 'Начать обучение'}
-            </button>
-          </form>
+            <div className="p-2.5 rounded-lg bg-[#0d0f14]/80 border border-[#2a3040] text-[11px] text-[#8b94a8] leading-relaxed space-y-1">
+              <div>
+                Аккаунты Telegram и ВКонтакте можно связать командой <code className="text-[#4fc3f7]">/link</code> —
+                прогресс и права доступа будут общими.
+              </div>
+              <div>
+                При совпадении VK ID с <code className="text-[#e8ecf3]">ADMIN_VK_ID</code> сервер{' '}
+                <strong className="text-[#e8ecf3]">автоматически выдаёт права администратора</strong>.
+              </div>
+            </div>
+          </div>
         )}
       </div>
     </div>

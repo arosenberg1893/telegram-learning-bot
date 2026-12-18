@@ -42,8 +42,27 @@ public final class WebDtos {
             boolean withDistinction,
             String status,
             String testStatus,
-            String lastAccessed
-    ) {}
+            String lastAccessed,
+            int testQuestionsPerBlock
+    ) {
+        public CourseSummaryDto(
+                Long id,
+                String title,
+                String description,
+                int sectionCount,
+                long questionCount,
+                long answeredCount,
+                long correctCount,
+                boolean strictMode,
+                boolean withDistinction,
+                String status,
+                String testStatus,
+                String lastAccessed
+        ) {
+            this(id, title, description, sectionCount, questionCount, answeredCount, correctCount, strictMode,
+                    withDistinction, status, testStatus, lastAccessed, 2);
+        }
+    }
 
     public record SectionSummaryDto(
             Long id,
@@ -85,8 +104,27 @@ public final class WebDtos {
             String status,
             String testStatus,
             String lastAccessed,
-            List<SectionSummaryDto> sections
-    ) {}
+            List<SectionSummaryDto> sections,
+            int testQuestionsPerBlock
+    ) {
+        public CourseDetailDto(
+                Long id,
+                String title,
+                String description,
+                long questionCount,
+                long answeredCount,
+                long correctCount,
+                boolean strictMode,
+                boolean withDistinction,
+                String status,
+                String testStatus,
+                String lastAccessed,
+                List<SectionSummaryDto> sections
+        ) {
+            this(id, title, description, questionCount, answeredCount, correctCount, strictMode,
+                    withDistinction, status, testStatus, lastAccessed, sections, 2);
+        }
+    }
 
     public record SectionDetailDto(
             Long id,
@@ -307,8 +345,13 @@ public final class WebDtos {
     public record UpdateNameDescRequest(
             String title,
             String description,
-            Boolean strictMode
-    ) {}
+            Boolean strictMode,
+            Integer testQuestionsPerBlock
+    ) {
+        public UpdateNameDescRequest(String title, String description, Boolean strictMode) {
+            this(title, description, strictMode, null);
+        }
+    }
 
     public record BackupEntryDto(
             String fileName,

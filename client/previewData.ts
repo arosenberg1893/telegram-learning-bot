@@ -24,6 +24,7 @@ export const PREVIEW_COURSES: CourseSummary[] = [
     answeredCount: 2,
     correctCount: 2,
     strictMode: true,
+    testQuestionsPerBlock: 2,
     withDistinction: false,
     status: '🟡',
     testStatus: '⚪',
@@ -38,6 +39,7 @@ export const PREVIEW_COURSES: CourseSummary[] = [
     answeredCount: 1,
     correctCount: 1,
     strictMode: true,
+    testQuestionsPerBlock: 2,
     withDistinction: true,
     status: '🟢',
     testStatus: '🟢',
@@ -54,6 +56,7 @@ export const PREVIEW_COURSE_DETAILS: Record<number, CourseDetail> = {
     answeredCount: 2,
     correctCount: 2,
     strictMode: true,
+    testQuestionsPerBlock: 2,
     withDistinction: false,
     status: '🟡',
     testStatus: '⚪',
@@ -97,6 +100,7 @@ export const PREVIEW_COURSE_DETAILS: Record<number, CourseDetail> = {
     answeredCount: 1,
     correctCount: 1,
     strictMode: true,
+    testQuestionsPerBlock: 2,
     withDistinction: true,
     status: '🟢',
     testStatus: '🟢',
@@ -795,9 +799,6 @@ export const PREVIEW_RESUME: ResumeStudyInfo = {
 };
 
 export const PREVIEW_SETTINGS: UserSettingsData = {
-  shuffleOptions: true,
-  pageSize: 5,
-  testQuestionsPerBlock: 2,
   showExplanations: false,
   includeQuestionsInPdf: true,
   autoNextOnCorrect: true,
@@ -821,6 +822,7 @@ export const PREVIEW_ADMIN_COURSES: AdminCourseNode[] = [
     title: 'Математический анализ',
     description: 'Пределы, производные, интегралы и числовые ряды.',
     strictMode: true,
+    testQuestionsPerBlock: 2,
     pendingImages: 0,
     sections: [
       {
@@ -845,6 +847,7 @@ export const PREVIEW_ADMIN_COURSES: AdminCourseNode[] = [
     title: 'Алгоритмы и структуры данных',
     description: 'Асимптотика, графы, деревья и динамическое программирование.',
     strictMode: true,
+    testQuestionsPerBlock: 2,
     pendingImages: 0,
     sections: [
       {

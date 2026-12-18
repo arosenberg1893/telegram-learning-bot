@@ -1,10 +1,11 @@
 package com.lbt.telegram_learning_bot.vk;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.lbt.telegram_learning_bot.bot.BotDispatcher;
 import com.lbt.telegram_learning_bot.bot.BotState;
 import com.lbt.telegram_learning_bot.bot.UserContext;
-import com.lbt.telegram_learning_bot.bot.handler.*;
+import com.lbt.telegram_learning_bot.bot.handler.BaseHandler;
+import com.lbt.telegram_learning_bot.bot.handler.KeyboardBuilder;
+import com.lbt.telegram_learning_bot.bot.handler.LinkHandler;
 import com.lbt.telegram_learning_bot.platform.BotButton;
 import com.lbt.telegram_learning_bot.platform.BotKeyboard;
 import com.lbt.telegram_learning_bot.platform.Platform;
@@ -22,12 +23,8 @@ import java.util.Map;
 import static com.lbt.telegram_learning_bot.util.Constants.*;
 
 /**
- * Обработчик событий ВКонтакте.
- *
- * <p>Наследует {@link BaseHandler} для получения общих вспомогательных методов:
- * {@code isAdmin}, {@code sendMainMenu}, {@code sendMaintenanceMessage},
- * {@code formatStudyTime} и клавиатурных фабрик.
- * Платформо-специфичная логика (VK-отправка, VK-документы) остаётся здесь.</p>
+ * Обработчик событий ВКонтакте (режим авторизации, привязки TG ⇄ VK и оперативных уведомлений админам).
+ * Обучение, курсы, тесты, статистика и администрирование выполняются на веб-портале.
  */
 @Slf4j
 @Component
@@ -35,24 +32,15 @@ import static com.lbt.telegram_learning_bot.util.Constants.*;
 public class VkBotHandler extends BaseHandler {
 
     private final VkMessageSender sender;
-    private final BotDispatcher dispatcher;
     private final RateLimiterService rateLimiterService;
-    private final CourseNavigationHandler courseNavHandler;
-    private final TestHandler testHandler;
-    private final AdminHandler adminHandler;
-    private final SettingsHandler settingsHandler;
     private final LinkHandler linkHandler;
-    private final PdfExportService pdfExportService;
-    private final VkHttpClient vkHttpClient;
     private final UserLockService userLockService;
-    private final MaterialPdfGenerator materialPdfGenerator;
-    private final CloudStorageFacade cloudStorageFacade;
-
-    @Value("${vk.bot.page-size:3}")
-    private int vkPageSize;
 
     @Value("${message.max-length:2000}")
     private int maxMessageLength;
+
+    @Value("${app.portal-url:}")
+    private String portalUrl;
 
     public VkBotHandler(VkMessageSender sender,
                         UserSessionService sessionService,
@@ -86,43 +74,13 @@ public class VkBotHandler extends BaseHandler {
                         MaintenanceModeService maintenanceModeService,
                         BackupService backupService,
                         ImageStorageService imageStorageService) {
-        // BaseHandler получает VkMessageSender как MessageSender (адаптер)
         super(sender, sessionService, navigationService, adminUserRepository,
                 userSettingsService, maintenanceModeService);
-
         this.sender = sender;
         this.rateLimiterService = rateLimiterService;
         this.linkHandler = linkHandler;
-        this.pdfExportService = pdfExportService;
-        this.vkHttpClient = vkHttpClient;
         this.userLockService = userLockService;
-        this.materialPdfGenerator = materialPdfGenerator;
-        this.cloudStorageFacade = cloudStorageFacade;
-
-        this.adminHandler = new AdminHandler(sender, new VkFileDownloader(vkHttpClient),
-                sessionService, navigationService, courseImportService, zipCourseImportService,
-                courseRepository, keyboardBuilder, sectionRepository, topicRepository,
-                blockRepository, questionRepository, answerOptionRepository,
-                blockImageRepository, questionImageRepository, adminUserRepository,
-                userProgressRepository, userStudyTimeRepository, objectMapper, userSettingsService,
-                backupService, maintenanceModeService, imageStorageService);
-        this.courseNavHandler = new CourseNavigationHandler(sender, sessionService, navigationService,
-                adminUserRepository, keyboardBuilder, userSettingsService, materialPdfGenerator,
-                cloudStorageFacade, maintenanceModeService);
-        this.testHandler = new TestHandler(sender, sessionService, navigationService,
-                questionRepository, adminUserRepository, answerOptionRepository,
-                userProgressRepository, userMistakeRepository, userTestResultRepository,
-                courseNavHandler, userSettingsService, maintenanceModeService);
-        this.settingsHandler = new SettingsHandler(sender, sessionService, navigationService,
-                adminUserRepository, userSettingsService, progressCleanupService, maintenanceModeService);
-
-        // dispatcher создаётся последним — после инициализации всех хендлеров
-        this.dispatcher = new BotDispatcher(courseNavHandler, testHandler, adminHandler,
-                settingsHandler, linkHandler, sessionService, adminUserRepository,
-                userSettingsService, pdfExportService);
     }
-
-    // ================== Переопределение главного меню (добавляем кнопки администратора) ==================
 
     @Override
     protected void sendMainMenu(Long userId, Integer messageId) {
@@ -130,21 +88,14 @@ public class VkBotHandler extends BaseHandler {
             sendMaintenanceMessage(getEffectiveUserId(userId));
             return;
         }
-        BotKeyboard keyboard = buildBaseMainMenuKeyboard(userId);
-        if (isAdmin(userId)) {
-            keyboard.addRow(
-                    BotButton.callback("🎓 Adm Курсы", CALLBACK_ADMIN_COURSES_MENU),
-                    BotButton.callback("💾 Adm БД", CALLBACK_ADMIN_DB)
-            );
-        }
+        String text = buildAuthWelcomeText();
+        BotKeyboard keyboard = buildAuthMenuKeyboard();
         if (messageId != null) {
-            editMessage(userId, messageId, MSG_MAIN_MENU, keyboard);
+            editMessage(userId, messageId, text, keyboard);
         } else {
-            sendMessage(userId, MSG_MAIN_MENU, keyboard);
+            sendMessage(userId, text, keyboard);
         }
     }
-
-    // ================== Публичные методы ==================
 
     public void handleMessage(long internalUserId, long vkUserId, String text, Integer messageId) {
         synchronized (userLockService.getLock(internalUserId)) {
@@ -159,9 +110,9 @@ public class VkBotHandler extends BaseHandler {
                         + maxMessageLength + " символов.");
                 return;
             }
-            text = text.trim();
+            String trimmed = text.trim();
 
-            if (text.startsWith("/start") || text.equals("начать")) {
+            if (trimmed.startsWith("/start") || trimmed.equalsIgnoreCase("начать")) {
                 UserContext context = sessionService.getCurrentContext(internalUserId);
                 if (context.getUserName() == null) context.setUserName("Пользователь");
                 sessionService.updateSessionContext(internalUserId, context);
@@ -170,25 +121,31 @@ public class VkBotHandler extends BaseHandler {
                 return;
             }
 
-            if (text.startsWith("/link")) {
-                String[] parts = text.split("\\s+", 2);
-                BotDispatcher.PlatformContext ctx = buildPlatformContext(internalUserId, vkUserId);
+            if (trimmed.equals("/web")) {
+                sendWebLoginCode(internalUserId, vkUserId, null);
+                sessionService.updateSessionState(internalUserId, BotState.MAIN_MENU);
+                return;
+            }
+
+            if (trimmed.startsWith("/link")) {
+                String[] parts = trimmed.split("\\s+", 2);
                 if (parts.length == 2 && !parts[1].isBlank()) {
-                    ctx.handleLinkCode(internalUserId, parts[1]);
+                    linkHandler.applyCode(internalUserId, parts[1], Platform.VK, vkUserId, sender);
                 } else {
-                    ctx.handleLinkGenerate(internalUserId);
+                    linkHandler.generateCode(internalUserId, Platform.VK, vkUserId, sender);
                 }
+                sessionService.updateSessionState(internalUserId, BotState.MAIN_MENU);
                 return;
             }
 
-            if (text.equals("/web")) {
-                String code = linkHandler.generateWebLoginCode(internalUserId, Platform.VK);
-                sender.sendText(vkUserId, "🌐 Ваш код для входа в веб-кабинет: " + code
-                        + "\n\nДействителен 15 минут. Введите его на странице входа.");
+            if (sessionService.getCurrentState(internalUserId) == BotState.AWAITING_LINK_CODE) {
+                linkHandler.applyCode(internalUserId, trimmed, Platform.VK, vkUserId, sender);
+                sessionService.updateSessionState(internalUserId, BotState.MAIN_MENU);
                 return;
             }
 
-            dispatcher.dispatchMessage(internalUserId, text, buildPlatformContext(internalUserId, vkUserId));
+            sendMainMenu(internalUserId, null);
+            sessionService.updateSessionState(internalUserId, BotState.MAIN_MENU);
         }
     }
 
@@ -200,7 +157,7 @@ public class VkBotHandler extends BaseHandler {
                 sender.sendText(vkUserId, TOO_MANY_REQUEST);
                 return;
             }
-            adminHandler.handleDocument(internalUserId, fileRef);
+            sendWebOnlyNotice(internalUserId, null);
             if (messageId != null) {
                 sender.deleteMessage(vkUserId, messageId);
             }
@@ -216,119 +173,102 @@ public class VkBotHandler extends BaseHandler {
                 sender.sendText(vkUserId, TOO_MANY_REQUEST);
                 return;
             }
-            dispatcher.dispatchCallback(internalUserId, messageId, payload, Platform.VK,
-                    buildPlatformContext(internalUserId, vkUserId));
+
+            CallbackData cb = CallbackData.parse(payload);
+            switch (cb.action()) {
+                case CALLBACK_MAIN_MENU, CALLBACK_BACK -> {
+                    sendMainMenu(internalUserId, messageId);
+                    sessionService.updateSessionState(internalUserId, BotState.MAIN_MENU);
+                }
+                case CALLBACK_WEB_LOGIN_CODE -> {
+                    sendWebLoginCode(internalUserId, vkUserId, messageId);
+                    sessionService.updateSessionState(internalUserId, BotState.MAIN_MENU);
+                }
+                case CALLBACK_LINK_GENERATE ->
+                        linkHandler.generateCode(internalUserId, Platform.VK, vkUserId, sender);
+                case CALLBACK_LINK_KEEP_TELEGRAM, CALLBACK_LINK_RESOLVE_KEEP_THIS ->
+                        cb.getString(1).ifPresent(code ->
+                                linkHandler.resolveConflictKeepTelegram(internalUserId, code, Platform.VK, vkUserId, sender));
+                case CALLBACK_LINK_KEEP_VK, CALLBACK_LINK_RESOLVE_KEEP_OTHER ->
+                        cb.getString(1).ifPresent(code ->
+                                linkHandler.resolveConflictKeepVk(internalUserId, code, Platform.VK, vkUserId, sender));
+                case CALLBACK_LINK_MERGE ->
+                        cb.getString(1).ifPresent(code ->
+                                linkHandler.resolveConflictMerge(internalUserId, code, Platform.VK, vkUserId, sender));
+                case CALLBACK_LINK_MERGE_SETTINGS_TG ->
+                        cb.getString(1).ifPresent(code ->
+                                linkHandler.finalizeMergeWithTelegramSettings(internalUserId, code, Platform.VK, vkUserId, sender));
+                case CALLBACK_LINK_MERGE_SETTINGS_VK ->
+                        cb.getString(1).ifPresent(code ->
+                                linkHandler.finalizeMergeWithVkSettings(internalUserId, code, Platform.VK, vkUserId, sender));
+                default -> {
+                    sendWebOnlyNotice(internalUserId, messageId);
+                    sessionService.updateSessionState(internalUserId, BotState.MAIN_MENU);
+                }
+            }
         }
     }
 
-
-    private BotDispatcher.PlatformContext buildPlatformContext(long internalUserId, long vkUserId) {
-        return new BotDispatcher.PlatformContext() {
-            @Override public void sendMainMenu(Long uid, Integer msgId) {
-                VkBotHandler.this.sendMainMenu(uid, msgId);
-                sessionService.updateSessionState(uid, BotState.MAIN_MENU);
-            }
-            @Override public void handleBack(Long uid, Integer msgId) {
-                VkBotHandler.this.handleBack(uid, msgId);
-            }
-            @Override public void handleStatistics(Long uid, Integer msgId, boolean back) {
-                if (back) { deleteMessage(uid, msgId); showStatistics(uid, null); }
-                else { showStatistics(uid, msgId); }
-            }
-            @Override public void handleExportPdf(Long uid, Integer msgId) {
-                VkBotHandler.this.handleExportPdf(uid, vkUserId, msgId);
-            }
-            @Override public void handleLinkGenerate(Long uid) {
-                linkHandler.generateCode(uid, Platform.VK, vkUserId, sender);
-            }
-            @Override public void handleLinkCode(Long uid, String code) {
-                linkHandler.applyCode(uid, code, Platform.VK, vkUserId, sender);
-                sessionService.updateSessionState(uid, BotState.MAIN_MENU);
-            }
-            @Override public void handleLinkKeepTelegram(Long uid, String code) {
-                linkHandler.resolveConflictKeepTelegram(uid, code, Platform.VK, vkUserId, sender);
-            }
-            @Override public void handleLinkKeepVk(Long uid, String code) {
-                linkHandler.resolveConflictKeepVk(uid, code, Platform.VK, vkUserId, sender);
-            }
-            @Override public void handleLinkMerge(Long uid, String code) {
-                linkHandler.resolveConflictMerge(uid, code, Platform.VK, vkUserId, sender);
-            }
-            @Override public void handleLinkMergeSettingsTg(Long uid, String code) {
-                linkHandler.finalizeMergeWithTelegramSettings(uid, code, Platform.VK, vkUserId, sender);
-            }
-            @Override public void handleLinkMergeSettingsVk(Long uid, String code) {
-                linkHandler.finalizeMergeWithVkSettings(uid, code, Platform.VK, vkUserId, sender);
-            }
-            @Override public void notifyExpectingFile(Long uid) {
-                sender.sendText(vkUserId, "📁 Пожалуйста, отправьте файл резервной копии (дамп БД в формате .dump), а не текст.");
-            }
-        };
-    }
-
-    // ================== Приватные методы ==================
-
-    private void showStatistics(long internalUserId, Integer messageId) {
-        long totalCourses = navigationService.getTotalStartedCourses(internalUserId);
-        long completedCourses = navigationService.getCompletedCoursesCount(internalUserId);
-        String hardestCourse = navigationService.getHardestCourse(internalUserId);
-        long totalSeconds = navigationService.getTotalStudySecondsForUser(internalUserId);
-
-        StringBuilder stats = new StringBuilder();
-        stats.append(STATS_TITLE).append("\n\n");
-        stats.append(String.format(STATS_TOTAL_COURSES, totalCourses));
-        stats.append(String.format(STATS_COMPLETED, completedCourses));
-        stats.append(String.format(STATS_HARDEST, hardestCourse));
-        stats.append(String.format(STATS_TOTAL_TIME, formatStudyTime(totalSeconds)));
-        stats.append(STATS_PROGRESS);
-
-        java.util.List<String> courseProgress = navigationService.getCoursesProgress(internalUserId);
-        if (courseProgress.isEmpty()) {
-            stats.append(STATS_NO_DATA);
+    private void sendWebLoginCode(long internalUserId, long vkUserId, Integer messageId) {
+        if (isMaintenanceBlocked(internalUserId)) {
+            sendMaintenanceMessage(getEffectiveUserId(internalUserId));
+            return;
+        }
+        String code = linkHandler.generateWebLoginCode(internalUserId, Platform.VK);
+        StringBuilder msg = new StringBuilder("🌐 Ваш код для входа на веб-портал: ")
+                .append(code)
+                .append("\n\nДействителен 15 минут. Введите его на странице входа");
+        if (portalUrl != null && !portalUrl.isBlank()) {
+            msg.append(": ").append(portalUrl.trim());
         } else {
-            courseProgress.forEach(line -> stats.append(line).append("\n"));
+            msg.append(".");
         }
-
-        BotKeyboard keyboard = createStatisticsKeyboard();
+        BotKeyboard keyboard = new BotKeyboard()
+                .addRow(BotButton.callback("🔄 Новый код", CALLBACK_WEB_LOGIN_CODE))
+                .addRow(BotButton.callback("🏠 Меню", CALLBACK_MAIN_MENU));
         if (messageId != null) {
-            editMessage(internalUserId, messageId, stats.toString(), keyboard);
+            editMessage(internalUserId, messageId, msg.toString(), keyboard);
         } else {
-            sendMessage(internalUserId, stats.toString(), keyboard);
+            sendMessage(internalUserId, msg.toString(), keyboard);
         }
     }
 
-    private void handleExportPdf(long internalUserId, long vkUserId, Integer messageId) {
-        Integer progressId = sender.sendProgress(vkUserId);
-        try {
-            UserContext context = sessionService.getCurrentContext(internalUserId);
-            String userName = context.getUserName() != null ? context.getUserName() : DEFAULT_USER_NAME;
-            String downloadUrl = pdfExportService.saveStatisticsPdf(internalUserId, userName);
-            String message = "📊 Ваша статистика готова. Скачайте PDF по ссылке:\n" + downloadUrl
-                    + "\n\nСсылка действительна 15 минут.";
-            sendMessage(internalUserId, message, BotKeyboard.of(BotButton.callback(BUTTON_MAIN_MENU, CALLBACK_MAIN_MENU)));
-            if (messageId != null) sender.deleteMessage(vkUserId, messageId);
-        } catch (Exception e) {
-            log.error("[VK] Error generating PDF for user {}", internalUserId, e);
-            sendMessage(internalUserId, MSG_PDF_ERROR, BotKeyboard.backToMain());
-        } finally {
-            if (progressId != null) sender.deleteMessage(vkUserId, progressId);
+    private void sendWebOnlyNotice(long internalUserId, Integer messageId) {
+        if (isMaintenanceBlocked(internalUserId)) {
+            sendMaintenanceMessage(getEffectiveUserId(internalUserId));
+            return;
+        }
+        StringBuilder msg = new StringBuilder(
+                "🌐 Прохождение курсов, тесты, загрузка материалов и управление БД теперь доступны только на веб-портале.\n\n"
+                        + "В боте ВКонтакте доступны получение кода для входа (/web) и привязка аккаунтов TG ⇄ VK (/link).");
+        if (portalUrl != null && !portalUrl.isBlank()) {
+            msg.append("\n\nСайт портала: ").append(portalUrl.trim());
+        }
+        BotKeyboard keyboard = buildAuthMenuKeyboard();
+        if (messageId != null) {
+            editMessage(internalUserId, messageId, msg.toString(), keyboard);
+        } else {
+            sendMessage(internalUserId, msg.toString(), keyboard);
         }
     }
 
-    private void handleBack(long internalUserId, Integer messageId) {
-        BotState state = sessionService.getCurrentState(internalUserId);
-        switch (state) {
-            case MY_COURSES, ALL_COURSES, SEARCH_COURSES -> {
-                sendMainMenu(internalUserId, messageId);
-                sessionService.updateSessionState(internalUserId, BotState.MAIN_MENU);
-            }
-            case COURSE_SECTIONS, SECTION_TOPICS, TOPIC_LEARNING ->
-                courseNavHandler.handleBackToCourses(internalUserId, messageId, vkPageSize);
-            default -> {
-                sendMainMenu(internalUserId, messageId);
-                sessionService.updateSessionState(internalUserId, BotState.MAIN_MENU);
-            }
+    private String buildAuthWelcomeText() {
+        StringBuilder sb = new StringBuilder(
+                "👋 Добро пожаловать!\n\n"
+                        + "Обучение, курсы, тесты, статистика и экспорт PDF проходят на веб-портале.");
+        if (portalUrl != null && !portalUrl.isBlank()) {
+            sb.append("\n\n🌐 Сайт портала: ").append(portalUrl.trim());
         }
+        sb.append("\n\nДоступные команды бота:\n"
+                + "• /web — получить одноразовый код для входа на сайт\n"
+                + "• /link — связать аккаунты Telegram и ВКонтакте");
+        return sb.toString();
+    }
+
+    private BotKeyboard buildAuthMenuKeyboard() {
+        return new BotKeyboard()
+                .addRow(BotButton.callback("🔑 Получить код для входа", CALLBACK_WEB_LOGIN_CODE))
+                .addRow(BotButton.callback("🔗 Привязать TG ⇄ VK", CALLBACK_LINK_GENERATE));
     }
 
     private void updatePlatformUserId(long internalUserId, long vkUserId) {

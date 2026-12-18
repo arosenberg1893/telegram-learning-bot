@@ -141,7 +141,7 @@ public class LinkHandler {
 
     private void showMergeSettingsChoice(long targetExternalUserId, String code, MessageSender sender) {
         String text = "🔧 При объединении прогресса нужно выбрать, *чьи настройки использовать*:\n" +
-                "• Настройки Telegram (размер страницы, перемешивание и т.д.)\n" +
+                "• Настройки Telegram (автопереходы, экспорт PDF и т.д.)\n" +
                 "• Настройки ВКонтакте";
         BotKeyboard keyboard = new BotKeyboard()
                 .addRow(BotButton.callback("Настройки Telegram",

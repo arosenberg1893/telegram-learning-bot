@@ -129,7 +129,8 @@ public final class Constants {
     public static final String CALLBACK_SETTINGS_RESET_CONFIRM = "settings_reset_confirm";
     public static final String CALLBACK_SETTINGS_PDF_QUESTIONS = "settings_pdf_questions";
 
-    // ========== Привязка аккаунтов ==========
+    // ========== Привязка аккаунтов и веб-авторизация ==========
+    public static final String CALLBACK_WEB_LOGIN_CODE = "web_login_code";
     public static final String CALLBACK_LINK_GENERATE = "link_generate";
     public static final String CALLBACK_LINK_KEEP_TELEGRAM = "link_keep_telegram";
     public static final String CALLBACK_LINK_KEEP_VK = "link_keep_vk";

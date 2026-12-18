@@ -1536,7 +1536,7 @@ export function triggerTextFileDownload(content: string, filename: string): void
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-
-
-
-
+export function clampTestQuestionsPerBlock(value?: number | null): number {
+  if (value == null || !Number.isFinite(value)) return 2;
+  return Math.max(1, Math.min(20, Math.round(value)));
+}

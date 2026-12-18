@@ -10,5 +10,6 @@ public class CourseImportDto {
     private String title;
     private String description;
     private Boolean strictMode;
+    private Integer testQuestionsPerBlock;
     private List<SectionImportDto> sections;
 }

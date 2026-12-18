@@ -4,14 +4,17 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lbt.telegram_learning_bot.entity.AdminUser;
 import com.lbt.telegram_learning_bot.entity.LinkCode;
+import com.lbt.telegram_learning_bot.entity.LinkedAccount;
 import com.lbt.telegram_learning_bot.entity.User;
 import com.lbt.telegram_learning_bot.entity.WebAdminCredential;
 import com.lbt.telegram_learning_bot.platform.Platform;
 import com.lbt.telegram_learning_bot.repository.AdminUserRepository;
 import com.lbt.telegram_learning_bot.repository.LinkCodeRepository;
+import com.lbt.telegram_learning_bot.repository.LinkedAccountRepository;
 import com.lbt.telegram_learning_bot.repository.UserRepository;
 import com.lbt.telegram_learning_bot.repository.WebAdminCredentialRepository;
 import com.lbt.telegram_learning_bot.service.AccountLinkService;
+import com.lbt.telegram_learning_bot.service.AdminNotificationService;
 import com.lbt.telegram_learning_bot.service.UserSettingsService;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
@@ -62,6 +65,12 @@ public class WebAuthService {
     @Value("${admin.user-id:}")
     private Long configuredAdminUserId;
 
+    @Value("${admin.vk-user-id:}")
+    private Long configuredAdminVkId;
+
+    private LinkedAccountRepository linkedAccountRepository;
+    private AdminNotificationService adminNotificationService;
+
     @Value("${testing.mode:false}")
     private boolean testingMode;
 
@@ -111,6 +120,16 @@ public class WebAuthService {
         this.userSettingsService = userSettingsService;
         this.objectMapper = objectMapper;
         this.userRepository = userRepository;
+    }
+
+    @Autowired(required = false)
+    public void setLinkedAccountRepository(LinkedAccountRepository linkedAccountRepository) {
+        this.linkedAccountRepository = linkedAccountRepository;
+    }
+
+    @Autowired(required = false)
+    public void setAdminNotificationService(AdminNotificationService adminNotificationService) {
+        this.adminNotificationService = adminNotificationService;
     }
 
     public boolean isTestingMode() {
@@ -343,12 +362,20 @@ public class WebAuthService {
         linkCodeRepository.save(linkCode);
 
         Long userId = linkCode.getIssuerInternalUserId();
-        boolean isAdmin = adminUserRepository.existsByUserId(userId)
-                || (configuredAdminUserId != null && configuredAdminUserId.equals(userId));
+        boolean isAdmin = isConfiguredBotOrDbAdmin(userId);
+        if (isAdmin && !adminUserRepository.existsByUserId(userId)) {
+            AdminUser admin = new AdminUser();
+            admin.setUserId(userId);
+            adminUserRepository.save(admin);
+        }
         userSettingsService.getSettings(userId);
         List<String> platforms = accountLinkService.getLinkedPlatforms(userId).stream()
                 .map(Platform::name).toList();
-        String platformName = linkCode.getIssuerPlatform() != null ? linkCode.getIssuerPlatform().name() : "TG";
+        Platform issuerPlatform = linkCode.getIssuerPlatform() != null ? linkCode.getIssuerPlatform() : Platform.TELEGRAM;
+        if (adminNotificationService != null) {
+            adminNotificationService.recordAuthLogin(issuerPlatform);
+        }
+        String platformName = issuerPlatform.name();
         String name = (isAdmin ? "Администратор (" : "Ученик (") + platformName + " #" + Math.abs(userId) + ")";
         String token = issueToken(userId, name, isAdmin);
         return new AuthSessionResult(token, userId, name, isAdmin, platforms);
@@ -463,8 +490,13 @@ public class WebAuthService {
         }
 
         Long internalId = accountLinkService.resolveInternalUserId(Platform.TELEGRAM, telegramId);
-        boolean isAdmin = adminUserRepository.existsByUserId(internalId)
+        boolean isAdmin = isConfiguredBotOrDbAdmin(internalId)
                 || (configuredAdminUserId != null && configuredAdminUserId.equals(telegramId));
+        if (isAdmin && !adminUserRepository.existsByUserId(internalId)) {
+            AdminUser admin = new AdminUser();
+            admin.setUserId(internalId);
+            adminUserRepository.save(admin);
+        }
         String displayName = firstName != null && !firstName.isBlank()
                 ? firstName
                 : (username != null && !username.isBlank() ? "@" + username : "Пользователь");
@@ -486,8 +518,39 @@ public class WebAuthService {
         userSettingsService.getSettings(internalId);
         List<String> platforms = accountLinkService.getLinkedPlatforms(internalId).stream()
                 .map(Platform::name).toList();
+        if (adminNotificationService != null) {
+            adminNotificationService.recordAuthLogin(Platform.TELEGRAM);
+        }
         String token = issueToken(internalId, displayName + " (TG)", isAdmin);
         return new AuthSessionResult(token, internalId, displayName, isAdmin, platforms);
+    }
+
+    private boolean isConfiguredBotOrDbAdmin(Long internalUserId) {
+        if (internalUserId == null) return false;
+        if (adminUserRepository.existsByUserId(internalUserId)) return true;
+        if (configuredAdminUserId != null && configuredAdminUserId != 0 && configuredAdminUserId.equals(internalUserId)) {
+            return true;
+        }
+        if (configuredAdminVkId != null && configuredAdminVkId > 0 && configuredAdminVkId.equals(internalUserId)) {
+            return true;
+        }
+        if (linkedAccountRepository != null) {
+            List<LinkedAccount> accounts = linkedAccountRepository.findByInternalUserId(internalUserId);
+            for (LinkedAccount acc : accounts) {
+                if (acc.getExternalUserId() == null) continue;
+                if (acc.getPlatform() == Platform.TELEGRAM
+                        && configuredAdminUserId != null
+                        && configuredAdminUserId.equals(acc.getExternalUserId())) {
+                    return true;
+                }
+                if (acc.getPlatform() == Platform.VK
+                        && configuredAdminVkId != null
+                        && configuredAdminVkId.equals(acc.getExternalUserId())) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private boolean verifyTelegramWidgetHash(Long telegramId, String firstName, String username, String authDate, String hash) {

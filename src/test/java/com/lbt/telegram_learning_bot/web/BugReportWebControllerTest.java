@@ -3,6 +3,7 @@ package com.lbt.telegram_learning_bot.web;
 import com.lbt.telegram_learning_bot.entity.*;
 import com.lbt.telegram_learning_bot.repository.QuestionBugReportRepository;
 import com.lbt.telegram_learning_bot.repository.QuestionRepository;
+import com.lbt.telegram_learning_bot.service.AdminNotificationService;
 import com.lbt.telegram_learning_bot.web.dto.WebDtos.CreateBugReportRequest;
 import com.lbt.telegram_learning_bot.web.dto.WebDtos.UpdateBugReportStatusRequest;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,6 +32,8 @@ class BugReportWebControllerTest {
     private QuestionBugReportRepository bugReportRepository;
     @Mock
     private QuestionRepository questionRepository;
+    @Mock
+    private AdminNotificationService adminNotificationService;
 
     private BugReportWebController controller;
     private Question sampleQuestion;
@@ -38,6 +41,7 @@ class BugReportWebControllerTest {
     @BeforeEach
     void setUp() {
         controller = new BugReportWebController(bugReportRepository, questionRepository);
+        controller.setAdminNotificationService(adminNotificationService);
 
         Course course = new Course();
         course.setId(1L);
@@ -97,6 +101,7 @@ class BugReportWebControllerTest {
         assertThat(dto.status()).isEqualTo("OPEN");
         assertThat(dto.courseTitle()).isEqualTo("Математический анализ");
         assertThat(dto.twinVariant()).isFalse();
+        verify(adminNotificationService).notifyNewBugReport(any(QuestionBugReport.class));
     }
 
     @Test

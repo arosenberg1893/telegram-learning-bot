@@ -1,64 +1,53 @@
 package com.lbt.telegram_learning_bot.telegram;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.lbt.telegram_learning_bot.bot.BotDispatcher;
 import com.lbt.telegram_learning_bot.bot.BotState;
 import com.lbt.telegram_learning_bot.bot.UserContext;
-import com.lbt.telegram_learning_bot.bot.handler.*;
+import com.lbt.telegram_learning_bot.bot.handler.BaseHandler;
+import com.lbt.telegram_learning_bot.bot.handler.KeyboardBuilder;
+import com.lbt.telegram_learning_bot.bot.handler.LinkHandler;
 import com.lbt.telegram_learning_bot.platform.BotButton;
 import com.lbt.telegram_learning_bot.platform.BotKeyboard;
 import com.lbt.telegram_learning_bot.platform.Platform;
 import com.lbt.telegram_learning_bot.repository.*;
 import com.lbt.telegram_learning_bot.service.*;
 import com.lbt.telegram_learning_bot.service.cloud.CloudStorageFacade;
+import com.lbt.telegram_learning_bot.util.CallbackData;
 import com.pengrad.telegrambot.TelegramBot;
 import com.pengrad.telegrambot.model.CallbackQuery;
 import com.pengrad.telegrambot.model.Message;
 import com.pengrad.telegrambot.model.Update;
 import com.pengrad.telegrambot.request.AnswerCallbackQuery;
-import com.pengrad.telegrambot.request.GetChat;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.List;
-
 import static com.lbt.telegram_learning_bot.util.Constants.*;
 
+/**
+ * Обработчик Telegram-бота (режим авторизации, привязки TG ⇄ VK и оперативных уведомлений админам).
+ * Обучение, курсы, тесты, статистика и администрирование выполняются на веб-портале.
+ */
 @Slf4j
 @Component
 public class TelegramBotHandler extends BaseHandler {
 
-    private final PdfExportService pdfExportService;
     private final AccountLinkService accountLinkService;
     private final LinkHandler linkHandler;
-    private final CourseNavigationHandler courseNavHandler;
-    private final TestHandler testHandler;
-    private final AdminHandler adminHandler;
     private final RateLimiterService rateLimiterService;
-    private final SettingsHandler settingsHandler;
     private final TelegramBot telegramBot;
-    private final BotDispatcher dispatcher;
-    private final KeyboardBuilder keyboardBuilder;
-    private final ObjectMapper objectMapper;
-    private final UserProgressCleanupService progressCleanupService;
     private final UserLockService userLockService;
-    private final UserSettingsService userSettingsService;
-    private final MaterialPdfGenerator materialPdfGenerator;
-    private final CloudStorageFacade cloudStorageFacade;
-    private final MaintenanceModeService maintenanceModeService;
-    private final BackupService backupService;
-    private final ZipCourseImportService zipCourseImportService;
 
     @Value("${message.max-length:2000}")
     private int maxMessageLength;
 
+    @Value("${app.portal-url:}")
+    private String portalUrl;
+
     @PostConstruct
     public void init() {
-        log.info("TelegramBotHandler (dispatcher) initialized");
+        log.info("TelegramBotHandler (auth & linking mode) initialized");
     }
 
     public TelegramBotHandler(TelegramBot telegramBot,
@@ -94,48 +83,13 @@ public class TelegramBotHandler extends BaseHandler {
                               MaintenanceModeService maintenanceModeService,
                               BackupService backupService,
                               ImageStorageService imageStorageService) {
-        // TelegramMessageSender приходит как Spring-бин, не создаётся вручную
         super(telegramMessageSender, sessionService, navigationService,
                 adminUserRepository, userSettingsService, maintenanceModeService);
         this.telegramBot = telegramBot;
-        this.pdfExportService = pdfExportService;
         this.rateLimiterService = rateLimiterService;
         this.accountLinkService = accountLinkService;
         this.linkHandler = linkHandler;
-        this.keyboardBuilder = keyboardBuilder;
-        this.objectMapper = objectMapper;
-        this.progressCleanupService = progressCleanupService;
         this.userLockService = userLockService;
-        this.userSettingsService = userSettingsService;
-        this.materialPdfGenerator = materialPdfGenerator;
-        this.cloudStorageFacade = cloudStorageFacade;
-        this.maintenanceModeService = maintenanceModeService;
-        this.backupService = backupService;
-        this.zipCourseImportService = zipCourseImportService;
-
-        // Создаём зависимые хендлеры
-        this.adminHandler = new AdminHandler(messageSender, new TelegramFileDownloader(telegramBot),
-                sessionService, navigationService, courseImportService, zipCourseImportService,
-                courseRepository, keyboardBuilder, sectionRepository, topicRepository,
-                blockRepository, questionRepository, answerOptionRepository,
-                blockImageRepository, questionImageRepository, adminUserRepository,
-                userProgressRepository, userStudyTimeRepository, objectMapper, userSettingsService,
-                backupService, maintenanceModeService, imageStorageService);
-        this.courseNavHandler = new CourseNavigationHandler(
-                messageSender, sessionService, navigationService, adminUserRepository,
-                keyboardBuilder, userSettingsService, materialPdfGenerator, cloudStorageFacade,
-                maintenanceModeService);
-        this.testHandler = new TestHandler(messageSender, sessionService, navigationService,
-                questionRepository, adminUserRepository, answerOptionRepository,
-                userProgressRepository, userMistakeRepository, userTestResultRepository,
-                courseNavHandler, userSettingsService, maintenanceModeService);
-        this.settingsHandler = new SettingsHandler(messageSender, sessionService, navigationService,
-                adminUserRepository, userSettingsService, progressCleanupService, maintenanceModeService);
-
-        // dispatcher создаётся последним — после инициализации всех хендлеров
-        this.dispatcher = new BotDispatcher(courseNavHandler, testHandler, adminHandler,
-                settingsHandler, linkHandler, sessionService, adminUserRepository,
-                userSettingsService, pdfExportService);
     }
 
     @Override
@@ -144,17 +98,12 @@ public class TelegramBotHandler extends BaseHandler {
             sendMaintenanceMessage(getEffectiveUserId(userId));
             return;
         }
-        BotKeyboard keyboard = buildBaseMainMenuKeyboard(userId);
-        if (isAdmin(userId)) {
-            keyboard.addRow(
-                    BotButton.callback("🎓 Adm Курсы", CALLBACK_ADMIN_COURSES_MENU),
-                    BotButton.callback("💾 Adm БД", CALLBACK_ADMIN_DB)
-            );
-        }
+        String text = buildAuthWelcomeText();
+        BotKeyboard keyboard = buildAuthMenuKeyboard();
         if (messageId != null) {
-            editMessage(userId, messageId, MSG_MAIN_MENU, keyboard);
+            editMessage(userId, messageId, text, keyboard);
         } else {
-            sendMessage(userId, MSG_MAIN_MENU, keyboard);
+            sendMessage(userId, text, keyboard);
         }
     }
 
@@ -193,17 +142,16 @@ public class TelegramBotHandler extends BaseHandler {
                 return;
             }
 
-            if (message.document() != null) {
-                adminHandler.handleDocument(userId, message);
-                return;
-            }
-            if (message.photo() != null && message.photo().length > 0) {
-                adminHandler.handleImageUpload(userId, message);
+            if (message.document() != null || (message.photo() != null && message.photo().length > 0)) {
+                sendWebOnlyNotice(userId, null);
+                sessionService.updateSessionState(userId, BotState.MAIN_MENU);
                 return;
             }
             if (text == null) return;
 
-            if (text.equals("/start")) {
+            String trimmed = text.trim();
+
+            if (trimmed.equals("/start")) {
                 UserContext context = sessionService.getCurrentContext(userId);
                 context.setUserName(firstName);
                 sessionService.updateSessionContext(userId, context);
@@ -212,29 +160,31 @@ public class TelegramBotHandler extends BaseHandler {
                 return;
             }
 
-            if (text.startsWith("/link")) {
-                String[] parts = text.split("\\s+", 2);
-                BotDispatcher.PlatformContext ctx = buildPlatformContext(userId, externalUserId);
+            if (trimmed.equals("/web")) {
+                sendWebLoginCode(userId, null);
+                sessionService.updateSessionState(userId, BotState.MAIN_MENU);
+                return;
+            }
+
+            if (trimmed.startsWith("/link")) {
+                String[] parts = trimmed.split("\\s+", 2);
                 if (parts.length == 2 && !parts[1].isBlank()) {
-                    ctx.handleLinkCode(userId, parts[1]);
+                    linkHandler.applyCode(userId, parts[1], Platform.TELEGRAM, externalUserId, messageSender);
                 } else {
-                    ctx.handleLinkGenerate(userId);
+                    linkHandler.generateCode(userId, Platform.TELEGRAM, externalUserId, messageSender);
                 }
+                sessionService.updateSessionState(userId, BotState.MAIN_MENU);
                 return;
             }
 
-            if (text.equals("/web")) {
-                String code = accountLinkService.generateLinkCode(userId, Platform.TELEGRAM);
-                sendMessage(userId, "🌐 Ваш код для входа в веб-кабинет: `" + code
-                        + "`\n\nДействителен 15 минут. Введите его на странице входа.");
+            if (sessionService.getCurrentState(userId) == BotState.AWAITING_LINK_CODE) {
+                linkHandler.applyCode(userId, trimmed, Platform.TELEGRAM, externalUserId, messageSender);
+                sessionService.updateSessionState(userId, BotState.MAIN_MENU);
                 return;
             }
 
-            log.debug("handleMessage: userId={}, state={}, text={}", userId,
-                    sessionService.getCurrentState(userId),
-                    text.length() > 50 ? text.substring(0, 50) + "…" : text);
-
-            dispatcher.dispatchMessage(userId, text, buildPlatformContext(userId, externalUserId));
+            sendMainMenu(userId, null);
+            sessionService.updateSessionState(userId, BotState.MAIN_MENU);
         }
     }
 
@@ -254,149 +204,105 @@ public class TelegramBotHandler extends BaseHandler {
                 }
                 return;
             }
+
             String data = callbackQuery.data();
             Integer messageId = callbackQuery.message() != null ? callbackQuery.message().messageId() : null;
             log.debug("Callback from user {}: {}", userId, data);
 
-            dispatcher.dispatchCallback(userId, messageId, data, Platform.TELEGRAM,
-                    buildPlatformContext(userId, externalUserId));
-        }
-    }
-
-    private BotDispatcher.PlatformContext buildPlatformContext(Long userId, Long externalUserId) {
-        return new BotDispatcher.PlatformContext() {
-            @Override public void sendMainMenu(Long uid, Integer msgId) {
-                TelegramBotHandler.this.sendMainMenu(uid, msgId);
-                sessionService.updateSessionState(uid, BotState.MAIN_MENU);
-            }
-            @Override public void handleBack(Long uid, Integer msgId) {
-                TelegramBotHandler.this.handleBack(uid, msgId);
-            }
-            @Override public void handleStatistics(Long uid, Integer msgId, boolean back) {
-                if (back) { deleteMessage(uid, msgId); showStatistics(uid, null); }
-                else { showStatistics(uid, msgId); }
-            }
-            @Override public void handleExportPdf(Long uid, Integer msgId) {
-                TelegramBotHandler.this.handleExportPdf(uid, msgId);
-            }
-            @Override public void handleLinkGenerate(Long uid) {
-                linkHandler.generateCode(uid, Platform.TELEGRAM, externalUserId, messageSender);
-            }
-            @Override public void handleLinkCode(Long uid, String code) {
-                linkHandler.applyCode(uid, code, Platform.TELEGRAM, externalUserId, messageSender);
-                sessionService.updateSessionState(uid, BotState.MAIN_MENU);
-            }
-            @Override public void handleLinkKeepTelegram(Long uid, String code) {
-                linkHandler.resolveConflictKeepTelegram(uid, code, Platform.TELEGRAM, externalUserId, messageSender);
-            }
-            @Override public void handleLinkKeepVk(Long uid, String code) {
-                linkHandler.resolveConflictKeepVk(uid, code, Platform.TELEGRAM, externalUserId, messageSender);
-            }
-            @Override public void handleLinkMerge(Long uid, String code) {
-                linkHandler.resolveConflictMerge(uid, code, Platform.TELEGRAM, externalUserId, messageSender);
-            }
-            @Override public void handleLinkMergeSettingsTg(Long uid, String code) {
-                linkHandler.finalizeMergeWithTelegramSettings(uid, code, Platform.TELEGRAM, externalUserId, messageSender);
-            }
-            @Override public void handleLinkMergeSettingsVk(Long uid, String code) {
-                linkHandler.finalizeMergeWithVkSettings(uid, code, Platform.TELEGRAM, externalUserId, messageSender);
-            }
-            @Override public void notifyExpectingFile(Long uid) {
-                TelegramBotHandler.this.sendMessage(uid,
-                        "📁 Пожалуйста, отправьте файл резервной копии (дамп БД в формате .dump), а не текст.");
-            }
-        };
-    }
-
-    private void handleBack(Long userId, Integer messageId) {
-        BotState currentState = sessionService.getCurrentState(userId);
-        switch (currentState) {
-            case MY_COURSES:
-            case ALL_COURSES:
-            case SEARCH_COURSES:
-                sendMainMenu(userId, messageId);
-                sessionService.updateSessionState(userId, BotState.MAIN_MENU);
-                break;
-            case COURSE_SECTIONS:
-            case SECTION_TOPICS:
-            case TOPIC_LEARNING:
-                int pageSize = userSettingsService.getSettings(userId).getPageSize();
-                courseNavHandler.handleBackToCourses(userId, messageId, pageSize);
-                break;
-            default:
-                sendMainMenu(userId, messageId);
-                sessionService.updateSessionState(userId, BotState.MAIN_MENU);
-        }
-    }
-
-    private void showStatistics(Long userId, Integer messageId) {
-        long totalCourses = navigationService.getTotalStartedCourses(userId);
-        long completedCourses = navigationService.getCompletedCoursesCount(userId);
-        String hardestCourse = navigationService.getHardestCourse(userId);
-
-        StringBuilder stats = new StringBuilder();
-        stats.append(STATS_TITLE).append("\n\n");
-        stats.append(String.format(STATS_TOTAL_COURSES, totalCourses));
-        stats.append(String.format(STATS_COMPLETED, completedCourses));
-        stats.append(String.format(STATS_HARDEST, hardestCourse));
-        long totalSeconds = navigationService.getTotalStudySecondsForUser(userId);
-        String totalTimeStr = formatStudyTime(totalSeconds);
-        stats.append(String.format(STATS_TOTAL_TIME, totalTimeStr));
-        stats.append(STATS_PROGRESS);
-
-        List<String> courseProgress = navigationService.getCoursesProgress(userId);
-
-        if (courseProgress.isEmpty()) {
-            stats.append(STATS_NO_DATA);
-        } else {
-            for (String line : courseProgress) {
-                stats.append(line).append("\n");
-            }
-        }
-
-        if (messageId != null) {
-            editMessage(userId, messageId, stats.toString(), createStatisticsKeyboard());
-        } else {
-            sendMessage(userId, stats.toString(), createStatisticsKeyboard());
-        }
-    }
-
-    private void handleExportPdf(Long userId, Integer messageId) {
-        Integer progressMsgId = sendProgressMessage(userId);
-        try {
-            UserContext context = sessionService.getCurrentContext(userId);
-            String userName = context.getUserName();
-            if (userName == null) {
-                try {
-                    var chat = telegramBot.execute(new GetChat(getEffectiveUserId(userId))).chat();
-                    userName = chat.firstName();
-                    if (userName == null) userName = DEFAULT_USER_NAME;
-                    context.setUserName(userName);
-                    sessionService.updateSessionContext(userId, context);
-                } catch (Exception ex) {
-                    userName = DEFAULT_USER_NAME;
+            CallbackData cb = CallbackData.parse(data);
+            switch (cb.action()) {
+                case CALLBACK_MAIN_MENU, CALLBACK_BACK -> {
+                    sendMainMenu(userId, messageId);
+                    sessionService.updateSessionState(userId, BotState.MAIN_MENU);
+                }
+                case CALLBACK_WEB_LOGIN_CODE -> {
+                    sendWebLoginCode(userId, messageId);
+                    sessionService.updateSessionState(userId, BotState.MAIN_MENU);
+                }
+                case CALLBACK_LINK_GENERATE ->
+                        linkHandler.generateCode(userId, Platform.TELEGRAM, externalUserId, messageSender);
+                case CALLBACK_LINK_KEEP_TELEGRAM, CALLBACK_LINK_RESOLVE_KEEP_THIS ->
+                        cb.getString(1).ifPresent(code ->
+                                linkHandler.resolveConflictKeepTelegram(userId, code, Platform.TELEGRAM, externalUserId, messageSender));
+                case CALLBACK_LINK_KEEP_VK, CALLBACK_LINK_RESOLVE_KEEP_OTHER ->
+                        cb.getString(1).ifPresent(code ->
+                                linkHandler.resolveConflictKeepVk(userId, code, Platform.TELEGRAM, externalUserId, messageSender));
+                case CALLBACK_LINK_MERGE ->
+                        cb.getString(1).ifPresent(code ->
+                                linkHandler.resolveConflictMerge(userId, code, Platform.TELEGRAM, externalUserId, messageSender));
+                case CALLBACK_LINK_MERGE_SETTINGS_TG ->
+                        cb.getString(1).ifPresent(code ->
+                                linkHandler.finalizeMergeWithTelegramSettings(userId, code, Platform.TELEGRAM, externalUserId, messageSender));
+                case CALLBACK_LINK_MERGE_SETTINGS_VK ->
+                        cb.getString(1).ifPresent(code ->
+                                linkHandler.finalizeMergeWithVkSettings(userId, code, Platform.TELEGRAM, externalUserId, messageSender));
+                default -> {
+                    sendWebOnlyNotice(userId, messageId);
+                    sessionService.updateSessionState(userId, BotState.MAIN_MENU);
                 }
             }
-            log.info("Export PDF: userName = {}", userName);
-
-            byte[] pdfBytes = pdfExportService.generateStatisticsPdf(userId, userName);
-
-            String fileName = String.format("Статистика обучения %s на %s.pdf",
-                    userName,
-                    LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH-mm")));
-
-            BotKeyboard keyboard = new BotKeyboard().addRow(BotButton.callback(BUTTON_BACK, CALLBACK_STATISTICS_BACK));
-
-            messageSender.sendDocument(getEffectiveUserId(userId), pdfBytes, fileName, STATS_PDF_CAPTION, keyboard);
-
-            if (messageId != null) {
-                deleteMessage(userId, messageId);
-            }
-            if (progressMsgId != null) deleteMessage(userId, progressMsgId);
-        } catch (Exception e) {
-            log.error("Error generating PDF", e);
-            if (progressMsgId != null) deleteMessage(userId, progressMsgId);
-            sendMessage(userId, MSG_PDF_ERROR, createBackToMainKeyboard());
         }
+    }
+
+    private void sendWebLoginCode(Long userId, Integer messageId) {
+        if (isMaintenanceBlocked(userId)) {
+            sendMaintenanceMessage(getEffectiveUserId(userId));
+            return;
+        }
+        String code = accountLinkService.generateLinkCode(userId, Platform.TELEGRAM);
+        StringBuilder msg = new StringBuilder("🌐 Ваш код для входа на веб-портал: `")
+                .append(code)
+                .append("`\n\nДействителен 15 минут. Введите его на странице входа");
+        if (portalUrl != null && !portalUrl.isBlank()) {
+            msg.append(": ").append(portalUrl.trim());
+        } else {
+            msg.append(".");
+        }
+        BotKeyboard keyboard = new BotKeyboard()
+                .addRow(BotButton.callback("🔄 Новый код", CALLBACK_WEB_LOGIN_CODE))
+                .addRow(BotButton.callback("🏠 Меню", CALLBACK_MAIN_MENU));
+        if (messageId != null) {
+            editMessage(userId, messageId, msg.toString(), keyboard);
+        } else {
+            sendMessage(userId, msg.toString(), keyboard);
+        }
+    }
+
+    private void sendWebOnlyNotice(Long userId, Integer messageId) {
+        if (isMaintenanceBlocked(userId)) {
+            sendMaintenanceMessage(getEffectiveUserId(userId));
+            return;
+        }
+        StringBuilder msg = new StringBuilder(
+                "🌐 Прохождение курсов, тесты, загрузка материалов и управление БД теперь доступны только на веб-портале.\n\n"
+                        + "В Telegram-боте вы можете получить код для входа (`/web`) или связать аккаунты TG ⇄ VK (`/link`).");
+        if (portalUrl != null && !portalUrl.isBlank()) {
+            msg.append("\n\nСайт портала: ").append(portalUrl.trim());
+        }
+        BotKeyboard keyboard = buildAuthMenuKeyboard();
+        if (messageId != null) {
+            editMessage(userId, messageId, msg.toString(), keyboard);
+        } else {
+            sendMessage(userId, msg.toString(), keyboard);
+        }
+    }
+
+    private String buildAuthWelcomeText() {
+        StringBuilder sb = new StringBuilder(
+                "👋 Добро пожаловать!\n\n"
+                        + "Обучение, курсы, тесты, статистика и экспорт PDF проходят на веб-портале.");
+        if (portalUrl != null && !portalUrl.isBlank()) {
+            sb.append("\n\n🌐 Сайт портала: ").append(portalUrl.trim());
+        }
+        sb.append("\n\nДоступные команды бота:\n"
+                + "• `/web` — получить одноразовый код для входа на сайт\n"
+                + "• `/link` — связать аккаунты Telegram и ВКонтакте");
+        return sb.toString();
+    }
+
+    private BotKeyboard buildAuthMenuKeyboard() {
+        return new BotKeyboard()
+                .addRow(BotButton.callback("🔑 Получить код для входа", CALLBACK_WEB_LOGIN_CODE))
+                .addRow(BotButton.callback("🔗 Привязать TG ⇄ VK", CALLBACK_LINK_GENERATE));
     }
 }

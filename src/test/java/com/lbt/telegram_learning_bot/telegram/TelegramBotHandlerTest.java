@@ -132,9 +132,14 @@ class TelegramBotHandlerTest {
         when(accountLinkService.resolveInternalUserId(Platform.TELEGRAM, 555L)).thenReturn(555L);
         when(sessionService.getCurrentContext(555L)).thenReturn(new UserContext());
         when(rateLimiterService.isAllowed(555L)).thenReturn(true);
-        when(userSettingsService.getSettings(555L)).thenReturn(new UserSettings());
 
         assertThatCode(() -> handler.handle(update)).doesNotThrowAnyException();
+
+        // /web генерирует одноразовый код для входа на веб-портал
+        when(cb.data()).thenReturn(CALLBACK_WEB_LOGIN_CODE);
+        when(accountLinkService.generateLinkCode(555L, Platform.TELEGRAM)).thenReturn("WEB999");
+        handler.handle(update);
+        verify(telegramMessageSender).sendMenu(eq(555L), argThat(s -> s.contains("WEB999")), any());
 
         // При превышении лимита отвечает через AnswerCallbackQuery
         when(rateLimiterService.isAllowed(555L)).thenReturn(false);

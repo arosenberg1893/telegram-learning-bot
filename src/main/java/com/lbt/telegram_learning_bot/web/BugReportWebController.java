@@ -3,9 +3,10 @@ package com.lbt.telegram_learning_bot.web;
 import com.lbt.telegram_learning_bot.entity.*;
 import com.lbt.telegram_learning_bot.repository.QuestionBugReportRepository;
 import com.lbt.telegram_learning_bot.repository.QuestionRepository;
+import com.lbt.telegram_learning_bot.service.AdminNotificationService;
 import com.lbt.telegram_learning_bot.web.dto.WebDtos.*;
 import jakarta.servlet.http.HttpServletRequest;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -25,7 +26,6 @@ import java.util.NoSuchElementException;
 
 @RestController
 @RequestMapping("/api")
-@RequiredArgsConstructor
 public class BugReportWebController {
 
     private static final int MIN_DESCRIPTION_LENGTH = 5;
@@ -35,6 +35,20 @@ public class BugReportWebController {
 
     private final QuestionBugReportRepository bugReportRepository;
     private final QuestionRepository questionRepository;
+    private AdminNotificationService adminNotificationService;
+
+    public BugReportWebController(
+            QuestionBugReportRepository bugReportRepository,
+            QuestionRepository questionRepository
+    ) {
+        this.bugReportRepository = bugReportRepository;
+        this.questionRepository = questionRepository;
+    }
+
+    @Autowired(required = false)
+    public void setAdminNotificationService(AdminNotificationService adminNotificationService) {
+        this.adminNotificationService = adminNotificationService;
+    }
 
     @PostMapping("/bug-reports")
     @Transactional
@@ -70,6 +84,9 @@ public class BugReportWebController {
         report.setStatus(QuestionBugReport.STATUS_OPEN);
 
         QuestionBugReport saved = bugReportRepository.save(report);
+        if (adminNotificationService != null) {
+            adminNotificationService.notifyNewBugReport(saved);
+        }
         return toDto(saved);
     }
 

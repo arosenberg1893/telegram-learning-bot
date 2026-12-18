@@ -30,6 +30,7 @@ import { SkillTreeView } from './SkillTreeView';
 import { CourseSearchPanel } from './CourseSearchPanel';
 import {
   applyTwinQuestionsToTest,
+  clampTestQuestionsPerBlock,
   computeBlockDotColor,
   computeBlockUnlockedList,
   computeCourseCompletionStatus,
@@ -779,15 +780,21 @@ export function CoursesTab({
 
       let qs: QuestionItem[];
       if (previewMode) {
+        const perBlock = clampTestQuestionsPerBlock(courseForCheck?.testQuestionsPerBlock);
+        const shuffleQ = (q: QuestionItem): QuestionItem => ({
+          ...q,
+          options: shuffleArray(q.options),
+        });
         if (kind === 'TOPIC') {
-          qs = PREVIEW_TOPICS[id]?.blocks.flatMap((b) => b.questions) ?? [];
+          qs = (PREVIEW_TOPICS[id]?.blocks.flatMap((b) => b.questions) ?? []).map(shuffleQ);
         } else if (kind === 'SECTION') {
           const sec = PREVIEW_SECTIONS[id];
           qs = sec
-            ? sec.topics.flatMap((t) => {
-                const allTopicQs = PREVIEW_TOPICS[t.id]?.blocks.flatMap((b) => b.questions) ?? [];
-                return allTopicQs.slice(0, Math.min(2, allTopicQs.length));
-              })
+            ? sec.topics.flatMap((t) =>
+                (PREVIEW_TOPICS[t.id]?.blocks ?? []).flatMap((b) =>
+                  shuffleArray(b.questions).slice(0, Math.min(perBlock, b.questions.length)).map(shuffleQ)
+                )
+              )
             : [];
         } else {
           const course = PREVIEW_COURSE_DETAILS[id];
@@ -795,7 +802,9 @@ export function CoursesTab({
             ? course.sections.flatMap((s) =>
                 (PREVIEW_SECTIONS[s.id]?.topics ?? []).flatMap((t) => {
                   const allTopicQs = PREVIEW_TOPICS[t.id]?.blocks.flatMap((b) => b.questions) ?? [];
-                  return allTopicQs.slice(0, 1);
+                  return shuffleArray(allTopicQs)
+                    .slice(0, Math.min(perBlock, allTopicQs.length))
+                    .map(shuffleQ);
                 })
               )
             : [];

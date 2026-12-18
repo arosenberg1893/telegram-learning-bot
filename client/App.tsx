@@ -37,7 +37,6 @@ export default function App() {
   const [bootstrapRequired, setBootstrapRequired] = useState(false);
   const [testingMode, setTestingMode] = useState(false);
   const [testingPasswordRequired, setTestingPasswordRequired] = useState(false);
-  const [googleClientId, setGoogleClientId] = useState<string | null>(null);
   const [telegramBotUsername, setTelegramBotUsername] = useState<string | null>(null);
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [checkingAuth, setCheckingAuth] = useState(true);
@@ -100,7 +99,6 @@ export default function App() {
         setBootstrapRequired(status.bootstrapRequired);
         setTestingMode(Boolean(status.testingMode));
         setTestingPasswordRequired(Boolean(status.testingPasswordRequired));
-        setGoogleClientId(status.googleClientId || null);
         setTelegramBotUsername(status.telegramBotUsername || null);
         setMaintenanceMode(status.maintenanceMode);
 
@@ -394,7 +392,6 @@ export default function App() {
           testingMode={testingMode}
           testingPasswordRequired={testingPasswordRequired}
           maintenanceMode={maintenanceMode}
-          googleClientId={googleClientId}
           telegramBotUsername={telegramBotUsername}
           onAuthenticated={handleAuthenticated}
           onEnterPreview={handleEnterPreview}

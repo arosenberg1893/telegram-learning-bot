@@ -29,6 +29,7 @@ export interface CourseSummary {
   answeredCount?: number;
   correctCount?: number;
   strictMode?: boolean;
+  testQuestionsPerBlock?: number;
   withDistinction?: boolean;
   status: string;
   testStatus: string;
@@ -71,6 +72,7 @@ export interface CourseDetail {
   answeredCount?: number;
   correctCount?: number;
   strictMode?: boolean;
+  testQuestionsPerBlock?: number;
   withDistinction?: boolean;
   status: string;
   testStatus: string;
@@ -204,9 +206,9 @@ export interface StatsData {
 }
 
 export interface UserSettingsData {
-  shuffleOptions: boolean;
-  pageSize: number;
-  testQuestionsPerBlock: number;
+  shuffleOptions?: boolean;
+  pageSize?: number;
+  testQuestionsPerBlock?: number;
   showExplanations: boolean;
   includeQuestionsInPdf: boolean;
   autoNextOnCorrect: boolean;
@@ -253,6 +255,7 @@ export interface AdminCourseNode {
   title: string;
   description: string;
   strictMode?: boolean;
+  testQuestionsPerBlock?: number;
   pendingImages: number;
   sections: AdminSectionNode[];
 }

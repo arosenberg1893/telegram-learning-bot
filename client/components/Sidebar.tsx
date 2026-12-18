@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import type { AdminOverview, AuthSession, ResumeStudyInfo, StatsData } from '../types';
 import { NeonDot, NeonIcon } from './NeonIcon';
 import { formatStudyDuration } from './StatsTab';
@@ -14,12 +14,6 @@ interface SidebarProps {
   onResumeLearning: () => void;
 }
 
-function formatTimerMMSS(sec: number): string {
-  const m = Math.floor(Math.max(0, sec) / 60);
-  const s = Math.max(0, sec) % 60;
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-}
-
 export function Sidebar({
   session,
   previewMode,
@@ -33,30 +27,6 @@ export function Sidebar({
   const bookmarks = loadUserBookmarks(session.userId);
   const dueSrsCards = getDueSrsCards(session.userId);
   const goalReached = streak.todayAnswers >= streak.dailyGoal;
-
-  const [focusMinutes, setFocusMinutes] = useState<15 | 25>(25);
-  const [focusSecondsLeft, setFocusSecondsLeft] = useState(25 * 60);
-  const [focusRunning, setFocusRunning] = useState(false);
-
-  useEffect(() => {
-    if (!focusRunning) return;
-    const id = window.setInterval(() => {
-      setFocusSecondsLeft((prev) => {
-        if (prev <= 1) {
-          setFocusRunning(false);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [focusRunning]);
-
-  const selectFocusPreset = (mins: 15 | 25) => {
-    setFocusRunning(false);
-    setFocusMinutes(mins);
-    setFocusSecondsLeft(mins * 60);
-  };
 
   return (
     <aside className="sidebar">
@@ -187,64 +157,6 @@ export function Sidebar({
             </div>
           </div>
         )}
-
-        <div className="svc-card space-y-2 border-[#a855f7]/30">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#d8b4fe] flex items-center gap-1.5">
-              <NeonIcon name="clock" color="purple" size={13} />
-              Таймер потока
-            </span>
-            <div className="flex items-center gap-1">
-              {([15, 25] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border transition-colors ${
-                    focusMinutes === m
-                      ? 'border-[#a855f7]/60 bg-[#a855f7]/20 text-[#e9d5ff]'
-                      : 'border-[#2a3040] bg-[#0d0f14]/60 text-[#8b94a8] hover:text-[#e8ecf3]'
-                  }`}
-                  onClick={() => selectFocusPreset(m)}
-                >
-                  {m}м
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            <span
-              className={`font-mono text-base font-bold tabular-nums ${
-                focusSecondsLeft === 0 ? 'text-[#22c55e]' : focusRunning ? 'text-[#4fc3f7]' : 'text-[#e8ecf3]'
-              }`}
-            >
-              {focusSecondsLeft === 0 ? 'Перерыв!' : formatTimerMMSS(focusSecondsLeft)}
-            </span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                className={`lbt-btn text-[11px] min-h-[28px] py-1 px-2 ${focusRunning ? 'warn' : 'primary'}`}
-                onClick={() => {
-                  if (focusSecondsLeft === 0) {
-                    setFocusSecondsLeft(focusMinutes * 60);
-                    setFocusRunning(true);
-                  } else {
-                    setFocusRunning((r) => !r);
-                  }
-                }}
-              >
-                {focusRunning ? 'Пауза' : focusSecondsLeft === 0 ? 'Заново' : 'Старт'}
-              </button>
-              <button
-                type="button"
-                className="lbt-btn text-[11px] min-h-[28px] py-1 px-2"
-                title="Сбросить таймер"
-                onClick={() => selectFocusPreset(focusMinutes)}
-              >
-                <NeonIcon name="refresh" color="muted" size={12} />
-              </button>
-            </div>
-          </div>
-        </div>
 
         {session.admin && adminOverview && (
           <div className="space-y-1.5">

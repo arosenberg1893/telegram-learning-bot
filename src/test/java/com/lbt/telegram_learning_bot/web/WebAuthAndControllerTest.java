@@ -140,6 +140,32 @@ class WebAuthAndControllerTest {
     }
 
     @Test
+    @DisplayName("loginWithCode grants admin for ADMIN_VK_ID and records platform login metric")
+    void loginWithVkCodeGrantsAdminWhenConfigured() {
+        AdminNotificationService notificationService = mock(AdminNotificationService.class);
+        authService.setAdminNotificationService(notificationService);
+        ReflectionTestUtils.setField(authService, "configuredAdminVkId", 777888L);
+
+        LinkCode lc = new LinkCode();
+        lc.setCode("VK7777");
+        lc.setIssuerInternalUserId(777888L);
+        lc.setIssuerPlatform(Platform.VK);
+        lc.setExpiresAt(Instant.now().plus(10, ChronoUnit.MINUTES));
+        lc.setUsed(false);
+
+        when(linkCodeRepository.findByCodeAndUsedFalse("VK7777")).thenReturn(Optional.of(lc));
+        when(adminUserRepository.existsByUserId(777888L)).thenReturn(false);
+        when(userSettingsService.getSettings(777888L)).thenReturn(new UserSettings());
+        when(accountLinkService.getLinkedPlatforms(777888L)).thenReturn(List.of(Platform.VK));
+
+        var session = authService.loginWithCode("vk7777");
+        assertThat(session.admin()).isTrue();
+        assertThat(session.userId()).isEqualTo(777888L);
+        verify(adminUserRepository).save(argThat(a -> Long.valueOf(777888L).equals(a.getUserId())));
+        verify(notificationService).recordAuthLogin(Platform.VK);
+    }
+
+    @Test
     @DisplayName("loginAsWebStudent assigns negative web userId and signs valid student token")
     void loginAsWebStudent() {
         when(userSettingsService.getSettings(any())).thenReturn(new UserSettings());

@@ -115,9 +115,6 @@ export function SettingsTab({
     }
   };
 
-  const pagePct = Math.round(((settings.pageSize - 1) / 19) * 100);
-  const qPct = Math.round(((settings.testQuestionsPerBlock - 1) / 9) * 100);
-
   return (
     <div className="space-y-4">
       <div className="lbt-card space-y-4">
@@ -125,20 +122,6 @@ export function SettingsTab({
           <NeonIcon name="settings" color="cyan" size={15} />
           Настройки обучения
         </span>
-
-        <label className="metric-row cursor-pointer">
-          <NeonIcon name="zap" color="purple" size={16} />
-          <div className="flex-1">
-            <div className="text-sm font-medium text-[#e8ecf3]">Перемешивать варианты ответов</div>
-            <div className="text-xs text-[#8b94a8]">Случайный порядок ответов в вопросах и тестах</div>
-          </div>
-          <input
-            type="checkbox"
-            className="lbt-chk"
-            checked={settings.shuffleOptions}
-            onChange={(e) => saveSettings({ ...settings, shuffleOptions: e.target.checked })}
-          />
-        </label>
 
         <label className="metric-row cursor-pointer">
           <NeonIcon name="zap" color="cyan" size={16} />
@@ -213,42 +196,6 @@ export function SettingsTab({
             onChange={(e) => saveSettings({ ...settings, includeQuestionsInPdf: e.target.checked })}
           />
         </label>
-
-        <div className="svc-card space-y-2">
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-[#e8ecf3] font-medium">Вопросов на блок в итоговых тестах</span>
-            <span className="font-mono text-[#4fc3f7] font-bold tabular-nums">{settings.testQuestionsPerBlock}</span>
-          </div>
-          <input
-            type="range"
-            className="lbt-range"
-            min={1}
-            max={10}
-            value={settings.testQuestionsPerBlock}
-            style={{ '--pct': `${qPct}%` } as React.CSSProperties}
-            onChange={(e) => setSettings({ ...settings, testQuestionsPerBlock: Number(e.target.value) })}
-            onMouseUp={() => saveSettings(settings)}
-            onTouchEnd={() => saveSettings(settings)}
-          />
-        </div>
-
-        <div className="svc-card space-y-2">
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-[#e8ecf3] font-medium">Элементов на странице (в ботах TG/VK)</span>
-            <span className="font-mono text-[#4fc3f7] font-bold tabular-nums">{settings.pageSize}</span>
-          </div>
-          <input
-            type="range"
-            className="lbt-range"
-            min={1}
-            max={20}
-            value={settings.pageSize}
-            style={{ '--pct': `${pagePct}%` } as React.CSSProperties}
-            onChange={(e) => setSettings({ ...settings, pageSize: Number(e.target.value) })}
-            onMouseUp={() => saveSettings(settings)}
-            onTouchEnd={() => saveSettings(settings)}
-          />
-        </div>
 
         <div className="svc-card space-y-2.5">
           <div className="flex items-center justify-between text-xs">

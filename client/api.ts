@@ -214,10 +214,22 @@ export const api = {
       body: fd,
     });
   },
-  adminUpdateCourse: (courseId: number, title: string, description: string, strictMode?: boolean) =>
-    request<{ id: number; title: string; description?: string; strictMode?: boolean }>(`/api/admin/courses/${courseId}`, {
+  adminUpdateCourse: (
+    courseId: number,
+    title: string,
+    description: string,
+    strictMode?: boolean,
+    testQuestionsPerBlock?: number
+  ) =>
+    request<{
+      id: number;
+      title: string;
+      description?: string;
+      strictMode?: boolean;
+      testQuestionsPerBlock?: number;
+    }>(`/api/admin/courses/${courseId}`, {
       method: 'PUT',
-      body: JSON.stringify({ title, description, strictMode }),
+      body: JSON.stringify({ title, description, strictMode, testQuestionsPerBlock }),
     }),
   adminDeleteCourse: (courseId: number) =>
     request<{ deleted: boolean }>(`/api/admin/courses/${courseId}`, { method: 'DELETE' }),

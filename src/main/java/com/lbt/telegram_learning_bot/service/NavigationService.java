@@ -118,6 +118,23 @@ public class NavigationService {
         return topicRepository.findById(topicId).map(Topic::getTitle).orElse("");
     }
 
+    public String getCourseTitleForTestTarget(String testType, Long testId) {
+        if (testType == null || testId == null) return null;
+        return switch (testType.toUpperCase()) {
+            case TEST_TYPE_COURSE -> courseRepository.findById(testId).map(Course::getTitle).orElse(null);
+            case TEST_TYPE_SECTION -> sectionRepository.findById(testId)
+                    .map(Section::getCourse)
+                    .map(Course::getTitle)
+                    .orElse(null);
+            case TEST_TYPE_TOPIC -> topicRepository.findById(testId)
+                    .map(Topic::getSection)
+                    .map(Section::getCourse)
+                    .map(Course::getTitle)
+                    .orElse(null);
+            default -> null;
+        };
+    }
+
     public Optional<Block> getBlockWithImages(Long blockId) {
         return blockRepository.findByIdWithImages(blockId);
     }

@@ -10,8 +10,8 @@ export function RunnerTab({ onNotify }: RunnerTabProps) {
     telegramToken: '1234567890:ABCdefGHIjklMNOpqrsTUVwxyz',
     telegramBotUsername: '',
     adminId: '987654321',
-    adminGoogleEmail: '',
-    googleClientId: '',
+    adminVkId: '',
+    portalUrl: 'http://localhost:8080',
     testingMode: 'true',
     dbUrl: 'jdbc:postgresql://localhost:5432/telegram_learning_bot',
     dbUser: 'lbt_user',
@@ -41,11 +41,11 @@ TELEGRAM_BOT_TOKEN=${envConfig.telegramToken}
 ADMIN_TELEGRAM_ID=${envConfig.adminId}
 TELEGRAM_BOT_USERNAME=${envConfig.telegramBotUsername}
 
-# ─── Авторизация и Режим тестирования ──────────────────────
+# ─── Авторизация и Портал ──────────────────────────────────
 # true = моментальный 1-клик вход без паролей для тестов; false = боевой режим
 TESTING_MODE=${envConfig.testingMode}
-ADMIN_GOOGLE_EMAIL=${envConfig.adminGoogleEmail}
-GOOGLE_CLIENT_ID=${envConfig.googleClientId}
+ADMIN_VK_ID=${envConfig.adminVkId}
+APP_PORTAL_URL=${envConfig.portalUrl}
 
 # ─── Облачные хранилища (Бэкапы и PDF) ──────────────────────
 # Путь к папке: Файлы/Приложения/LBT (Яндекс) и Мой диск/Приложения/LBT (Google)
@@ -152,14 +152,25 @@ sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE telegram_learning_bot
                   />
                 </div>
               </div>
-              <div>
-                <label className="block text-[#8b94a8] mb-1">ADMIN_GOOGLE_EMAIL (для входа через Google)</label>
-                <input
-                  className="lbt-input font-mono"
-                  placeholder="admin@gmail.com"
-                  value={envConfig.adminGoogleEmail}
-                  onChange={(e) => setEnvConfig({ ...envConfig, adminGoogleEmail: e.target.value })}
-                />
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[#8b94a8] mb-1">ADMIN_VK_ID (числовой VK ID)</label>
+                  <input
+                    className="lbt-input font-mono"
+                    placeholder="123456789"
+                    value={envConfig.adminVkId}
+                    onChange={(e) => setEnvConfig({ ...envConfig, adminVkId: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[#8b94a8] mb-1">APP_PORTAL_URL</label>
+                  <input
+                    className="lbt-input font-mono"
+                    placeholder="https://example.com"
+                    value={envConfig.portalUrl}
+                    onChange={(e) => setEnvConfig({ ...envConfig, portalUrl: e.target.value })}
+                  />
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>

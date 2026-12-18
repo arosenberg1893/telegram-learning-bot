@@ -6,7 +6,7 @@ import com.lbt.telegram_learning_bot.repository.*;
 import com.lbt.telegram_learning_bot.service.*;
 import com.lbt.telegram_learning_bot.web.dto.WebDtos.*;
 import jakarta.servlet.http.HttpServletRequest;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
@@ -16,7 +16,6 @@ import static com.lbt.telegram_learning_bot.util.Constants.*;
 
 @RestController
 @RequestMapping("/api")
-@RequiredArgsConstructor
 public class StudyWebController {
 
     private final NavigationService navigationService;
@@ -29,6 +28,36 @@ public class StudyWebController {
     private final QuestionImageRepository questionImageRepository;
     private final LinkCodeRepository linkCodeRepository;
     private final WebAuthService webAuthService;
+    private AdminNotificationService adminNotificationService;
+
+    public StudyWebController(
+            NavigationService navigationService,
+            UserSettingsService userSettingsService,
+            UserProgressCleanupService cleanupService,
+            AccountLinkService accountLinkService,
+            CourseRepository courseRepository,
+            UserProgressRepository userProgressRepository,
+            AnswerOptionRepository answerOptionRepository,
+            QuestionImageRepository questionImageRepository,
+            LinkCodeRepository linkCodeRepository,
+            WebAuthService webAuthService
+    ) {
+        this.navigationService = navigationService;
+        this.userSettingsService = userSettingsService;
+        this.cleanupService = cleanupService;
+        this.accountLinkService = accountLinkService;
+        this.courseRepository = courseRepository;
+        this.userProgressRepository = userProgressRepository;
+        this.answerOptionRepository = answerOptionRepository;
+        this.questionImageRepository = questionImageRepository;
+        this.linkCodeRepository = linkCodeRepository;
+        this.webAuthService = webAuthService;
+    }
+
+    @Autowired(required = false)
+    public void setAdminNotificationService(AdminNotificationService adminNotificationService) {
+        this.adminNotificationService = adminNotificationService;
+    }
 
     @PostMapping("/study/answer")
     @Transactional
@@ -68,6 +97,14 @@ public class StudyWebController {
             navigationService.recordMistake(userId, canonicalQuestion.getId());
         }
 
+        if (adminNotificationService != null) {
+            Block b = canonicalQuestion.getBlock();
+            Topic t = b != null ? b.getTopic() : null;
+            Section s = t != null ? t.getSection() : null;
+            Course c = s != null ? s.getCourse() : null;
+            adminNotificationService.recordQuestionAnswered(c != null ? c.getTitle() : null);
+        }
+
         UserSettings settings = userSettingsService.getSettings(userId);
         boolean autoNextOnCorrect = !Boolean.FALSE.equals(settings.getAutoNextOnCorrect());
         String explanation = (!correct || !autoNextOnCorrect) ? question.getExplanation() : null;
@@ -85,7 +122,7 @@ public class StudyWebController {
     @PostMapping("/study/test-followups")
     @Transactional(readOnly = true)
     public List<QuestionDto> getTestFollowUps(HttpServletRequest request, @RequestBody TestFollowUpRequest req) {
-        Long userId = principal(request).userId();
+        principal(request);
         if (req == null || req.testType() == null || req.testId() == null || req.questionId() == null) {
             return List.of();
         }
@@ -99,7 +136,7 @@ public class StudyWebController {
         } else {
             return List.of();
         }
-        boolean shuffle = Boolean.TRUE.equals(userSettingsService.getSettings(userId).getShuffleOptions());
+        boolean shuffle = true;
         return picked.stream().map(q -> toQuestionDto(q, shuffle)).toList();
     }
 
@@ -119,6 +156,10 @@ public class StudyWebController {
         navigationService.saveTestResult(
                 userId, type, req.testId(), correct, wrong, req.passed(), req.rollbackType(), req.rollbackId()
         );
+        if (adminNotificationService != null) {
+            String courseTitle = navigationService.getCourseTitleForTestTarget(type, req.testId());
+            adminNotificationService.recordTestCompleted(courseTitle);
+        }
         return Map.of("saved", true, "correctCount", correct, "wrongCount", wrong);
     }
 
@@ -126,7 +167,7 @@ public class StudyWebController {
     @Transactional(readOnly = true)
     public List<QuestionDto> getMistakes(HttpServletRequest request) {
         Long userId = principal(request).userId();
-        boolean shuffle = Boolean.TRUE.equals(userSettingsService.getSettings(userId).getShuffleOptions());
+        boolean shuffle = true;
         return navigationService.getMistakeQuestions(userId).stream()
                 .map(q -> toQuestionDto(q, shuffle))
                 .toList();
@@ -218,9 +259,9 @@ public class StudyWebController {
     public UserSettingsDto updateSettings(HttpServletRequest request, @RequestBody UserSettingsDto dto) {
         Long userId = principal(request).userId();
         userSettingsService.updateSettings(userId, s -> {
-            s.setShuffleOptions(dto.shuffleOptions());
-            s.setPageSize(Math.max(1, Math.min(dto.pageSize(), 50)));
-            s.setTestQuestionsPerBlock(Math.max(1, Math.min(dto.testQuestionsPerBlock(), 20)));
+            s.setShuffleOptions(true);
+            s.setPageSize(5);
+            s.setTestQuestionsPerBlock(2);
             s.setAutoNextOnCorrect(dto.autoNextOnCorrect());
             s.setAutoNextBlock(dto.autoNextBlock());
             s.setScrollToTopOnBlock(dto.scrollToTopOnBlock());
@@ -297,9 +338,9 @@ public class StudyWebController {
         boolean autoNextBlock = !Boolean.FALSE.equals(s.getAutoNextBlock());
         boolean scrollToTopOnBlock = Boolean.TRUE.equals(s.getScrollToTopOnBlock());
         return new UserSettingsDto(
-                Boolean.TRUE.equals(s.getShuffleOptions()),
-                s.getPageSize() != null ? s.getPageSize() : 5,
-                s.getTestQuestionsPerBlock() != null ? s.getTestQuestionsPerBlock() : 2,
+                true,
+                5,
+                2,
                 !autoNextOnCorrect,
                 Boolean.TRUE.equals(s.getIncludeQuestionsInPdf()),
                 autoNextOnCorrect,

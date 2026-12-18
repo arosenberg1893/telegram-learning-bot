@@ -134,7 +134,8 @@ public class CourseWebController {
                             eval != null && eval.withDistinction(),
                             eval != null ? eval.status() : EMOJI_NOT_STARTED,
                             testStatusMap.getOrDefault(c.getId(), EMOJI_NOT_STARTED),
-                            navigationService.getLastAccessedTime(userId, c.getId())
+                            navigationService.getLastAccessedTime(userId, c.getId()),
+                            c.getEffectiveTestQuestionsPerBlock()
                     );
                 })
                 .toList();
@@ -199,7 +200,8 @@ public class CourseWebController {
                 courseEval != null ? courseEval.status() : EMOJI_NOT_STARTED,
                 navigationService.getCourseTestStatus(userId, courseId),
                 navigationService.getLastAccessedTime(userId, courseId),
-                sectionDtos
+                sectionDtos,
+                course.getEffectiveTestQuestionsPerBlock()
         );
     }
 
@@ -271,7 +273,7 @@ public class CourseWebController {
                 .orElseThrow(() -> new NoSuchElementException("Тема не найдена"));
         navigationService.recordStudyAction(userId, topicId);
 
-        boolean shuffle = Boolean.TRUE.equals(userSettingsService.getSettings(userId).getShuffleOptions());
+        boolean shuffle = true;
         List<Block> blocks = navigationService.getTopicBlocksWithQuestions(topicId);
         List<BlockDto> blockDtos = blocks.stream()
                 .map(b -> new BlockDto(
@@ -371,10 +373,10 @@ public class CourseWebController {
     @GetMapping("/topics/{topicId}/test")
     @Transactional(readOnly = true)
     public List<QuestionDto> getTopicTest(HttpServletRequest request, @PathVariable Long topicId) {
-        Long userId = principal(request).userId();
+        principal(request);
         Topic topic = navigationService.getTopic(topicId)
                 .orElseThrow(() -> new NoSuchElementException("Тема не найдена"));
-        boolean shuffle = Boolean.TRUE.equals(userSettingsService.getSettings(userId).getShuffleOptions());
+        boolean shuffle = true;
         return navigationService.getAllQuestionsForTopic(topicId).stream()
                 .map(q -> toQuestionDto(q, q.getBlock(), topic, shuffle))
                 .toList();
@@ -383,12 +385,12 @@ public class CourseWebController {
     @GetMapping("/sections/{sectionId}/test")
     @Transactional(readOnly = true)
     public List<QuestionDto> getSectionTest(HttpServletRequest request, @PathVariable Long sectionId) {
-        Long userId = principal(request).userId();
-        navigationService.getSection(sectionId)
+        principal(request);
+        Section section = navigationService.getSection(sectionId)
                 .orElseThrow(() -> new NoSuchElementException("Раздел не найден"));
-        UserSettings settings = userSettingsService.getSettings(userId);
-        int perBlock = settings.getTestQuestionsPerBlock() != null ? settings.getTestQuestionsPerBlock() : 2;
-        boolean shuffle = Boolean.TRUE.equals(settings.getShuffleOptions());
+        Course course = section.getCourse();
+        int perBlock = course != null ? course.getEffectiveTestQuestionsPerBlock() : 2;
+        boolean shuffle = true;
         return navigationService.getRandomQuestionsForSection(sectionId, perBlock).stream()
                 .map(q -> toQuestionDto(q, q.getBlock(), q.getBlock().getTopic(), shuffle))
                 .toList();
@@ -397,12 +399,11 @@ public class CourseWebController {
     @GetMapping("/courses/{courseId}/test")
     @Transactional(readOnly = true)
     public List<QuestionDto> getCourseTest(HttpServletRequest request, @PathVariable Long courseId) {
-        Long userId = principal(request).userId();
-        navigationService.getCourse(courseId)
+        principal(request);
+        Course course = navigationService.getCourse(courseId)
                 .orElseThrow(() -> new NoSuchElementException("Курс не найден"));
-        UserSettings settings = userSettingsService.getSettings(userId);
-        int perTopic = settings.getTestQuestionsPerBlock() != null ? settings.getTestQuestionsPerBlock() : 2;
-        boolean shuffle = Boolean.TRUE.equals(settings.getShuffleOptions());
+        int perTopic = course.getEffectiveTestQuestionsPerBlock();
+        boolean shuffle = true;
         return navigationService.getRandomQuestionsForCourse(courseId, perTopic).stream()
                 .map(q -> toQuestionDto(q, q.getBlock(), q.getBlock().getTopic(), shuffle))
                 .toList();

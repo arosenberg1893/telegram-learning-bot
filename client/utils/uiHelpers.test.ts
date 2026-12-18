@@ -31,6 +31,7 @@ import {
   filterBugReports,
   buildBugReportsExportFilename,
   formatBugReportsToTxt,
+  clampTestQuestionsPerBlock,
 } from './uiHelpers';
 import type { BugReportItem } from '../types';
 
@@ -773,4 +774,17 @@ test('buildBugReportsExportFilename and formatBugReportsToTxt generate clean rea
   const emptyTxt = formatBugReportsToTxt([], { statusFilter: 'RESOLVED', generatedAt: now });
   assert.ok(emptyTxt.includes('Фильтр: Решённые'));
   assert.ok(emptyTxt.includes('По заданным фильтрам багрепорты не найдены.'));
+});
+
+test('clampTestQuestionsPerBlock enforces 1..20 bounds and defaults to 2 on missing/invalid inputs', () => {
+  assert.equal(clampTestQuestionsPerBlock(undefined), 2);
+  assert.equal(clampTestQuestionsPerBlock(null), 2);
+  assert.equal(clampTestQuestionsPerBlock(Number.NaN), 2);
+  assert.equal(clampTestQuestionsPerBlock(0), 1);
+  assert.equal(clampTestQuestionsPerBlock(-5), 1);
+  assert.equal(clampTestQuestionsPerBlock(1), 1);
+  assert.equal(clampTestQuestionsPerBlock(4), 4);
+  assert.equal(clampTestQuestionsPerBlock(3.6), 4);
+  assert.equal(clampTestQuestionsPerBlock(20), 20);
+  assert.equal(clampTestQuestionsPerBlock(99), 20);
 });

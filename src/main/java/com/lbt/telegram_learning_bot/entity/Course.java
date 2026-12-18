@@ -30,8 +30,15 @@ public class Course {
     @Column(name = "strict_mode")
     private Boolean strictMode = true;
 
+    @Column(name = "test_questions_per_block")
+    private Integer testQuestionsPerBlock = 2;
+
     public boolean isStrictModeEnabled() {
         return !Boolean.FALSE.equals(strictMode);
+    }
+
+    public int getEffectiveTestQuestionsPerBlock() {
+        return testQuestionsPerBlock == null ? 2 : Math.max(1, Math.min(testQuestionsPerBlock, 20));
     }
 
     @CreationTimestamp
