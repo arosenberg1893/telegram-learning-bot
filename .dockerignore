@@ -1,0 +1,14 @@
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+node_modules
+dist
+target
+logs
+course_images
+.idea
+.vscode
+.playwright-cli
+*.log

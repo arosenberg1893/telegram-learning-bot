@@ -1,0 +1,57 @@
+services:
+  - type: web
+    name: telegram-learning-bot
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    autoDeploy: false
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: telegram-learning-bot-db
+          property: connectionString
+      - key: HIBERNATE_DDL_AUTO
+        value: update
+      - key: FLYWAY_ENABLED
+        value: "false"
+      - key: TESTING_MODE
+        value: "false"
+      - key: ADMIN_STARTUP_NOTIFICATION_ENABLED
+        value: "true"
+      - key: WEB_AUTH_SECRET
+        generateValue: true
+      - key: COURSE_IMAGES_PATH
+        value: /app/course_images
+      - key: CLOUD_STORAGE_FOLDER
+        value: Приложения/LBT
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_BOT_USERNAME
+        sync: false
+      - key: ADMIN_TELEGRAM_ID
+        sync: false
+      - key: VK_BOT_ENABLED
+        value: "false"
+      - key: VK_BOT_TOKEN
+        sync: false
+      - key: VK_BOT_GROUP_ID
+        sync: false
+      - key: ADMIN_VK_ID
+        sync: false
+      - key: APP_PORTAL_URL
+        sync: false
+      - key: YANDEX_DISK_TOKEN
+        sync: false
+      - key: GOOGLE_DRIVE_CLIENTID
+        sync: false
+      - key: GOOGLE_DRIVE_SECRETID
+        sync: false
+      - key: GOOGLE_DRIVE_REFRESH_TOKEN
+        sync: false
+
+databases:
+  - name: telegram-learning-bot-db
+    databaseName: telegram_learning_bot
+    user: lbt_user
+    plan: free
