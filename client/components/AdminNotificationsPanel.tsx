@@ -5,6 +5,8 @@ import {
   filterAdminNotifications,
   formatNotificationRelativeTime,
   getNotificationBadge,
+  parseNotificationLine,
+  stripNotificationEmojis,
 } from '../utils/uiHelpers';
 import { NeonDot, NeonIcon } from './NeonIcon';
 
@@ -221,12 +223,16 @@ export function AdminNotificationsPanel({
         <div className="space-y-2.5" data-testid="admin-notifications-list">
           {filtered.map((item) => {
             const badge = getNotificationBadge(item.type);
+            const cleanTitle = stripNotificationEmojis(item.title) || badge.label;
             const lines =
               item.lines && item.lines.length > 0
                 ? item.lines
                 : item.message
                   ? item.message.split('\n').filter(Boolean)
                   : [];
+            const parsedLines = lines
+              .map((line) => parseNotificationLine(line))
+              .filter((line) => line.text.length > 0);
 
             return (
               <article
@@ -261,7 +267,7 @@ export function AdminNotificationsPanel({
                         type="button"
                         disabled={busy}
                         className="lbt-btn text-[11px] min-h-[28px] py-0.5 px-2"
-                        aria-label={`Отметить уведомление прочитанным: ${item.title}`}
+                        aria-label={`Отметить уведомление прочитанным: ${cleanTitle}`}
                         onClick={() => onMarkRead(item.id)}
                       >
                         <NeonIcon name="check" color="green" size={12} />
@@ -272,7 +278,7 @@ export function AdminNotificationsPanel({
                       type="button"
                       disabled={busy}
                       className="lbt-btn text-[11px] min-h-[28px] py-0.5 px-2"
-                      aria-label={`Удалить уведомление: ${item.title}`}
+                      aria-label={`Удалить уведомление: ${cleanTitle}`}
                       title="Удалить уведомление"
                       onClick={() => onDelete(item.id)}
                     >
@@ -282,13 +288,22 @@ export function AdminNotificationsPanel({
                 </div>
 
                 <h3 className={`text-sm font-semibold leading-snug ${item.read ? 'text-[#cbd5e1]' : 'text-[#e8ecf3]'}`}>
-                  {item.title}
+                  {cleanTitle}
                 </h3>
 
-                {lines.length > 0 && (
-                  <div className="space-y-1 pl-2 border-l border-[#2a3040] text-xs text-[#a5b0c6] leading-relaxed">
-                    {lines.map((line, idx) => (
-                      <div key={idx}>{line}</div>
+                {parsedLines.length > 0 && (
+                  <div className="space-y-1 pl-2.5 border-l border-[#2a3040] text-xs text-[#a5b0c6] leading-relaxed">
+                    {parsedLines.map((line, idx) => (
+                      <div key={idx} className="flex items-start gap-1.5 min-w-0">
+                        {line.icon ? (
+                          <span className="mt-0.5 shrink-0">
+                            <NeonIcon name={line.icon} color={line.iconColor ?? 'cyan'} size={12} />
+                          </span>
+                        ) : line.bullet ? (
+                          <span className="mt-[7px] w-1 h-1 rounded-full bg-[#4fc3f7]/60 shrink-0" aria-hidden="true" />
+                        ) : null}
+                        <span className="min-w-0 break-words">{line.text}</span>
+                      </div>
                     ))}
                   </div>
                 )}

@@ -505,7 +505,7 @@ export function AdminTab({ previewMode, onNotify, onDataChanged, onMaintenanceCh
       appendPreviewNotification(
         'MAINTENANCE',
         nextState ? 'warning' : 'info',
-        nextState ? '🔧 Режим обслуживания (ТО) ВКЛЮЧЁН' : '✅ Режим обслуживания (ТО) ВЫКЛЮЧЕН',
+        nextState ? 'Режим обслуживания (ТО) ВКЛЮЧЁН' : 'Режим обслуживания (ТО) ВЫКЛЮЧЕН',
         [
           `• Время изменения: ${new Date().toLocaleString('ru-RU')}`,
           nextState
@@ -539,10 +539,10 @@ export function AdminTab({ previewMode, onNotify, onDataChanged, onMaintenanceCh
       };
       setBackups((prev) => [fake, ...prev]);
       setOverview((prev) => (prev ? { ...prev, backupsCount: prev.backupsCount + 1 } : prev));
-      appendPreviewNotification('BACKUP', 'success', '💾 Резервное копирование БД завершено', [
+      appendPreviewNotification('BACKUP', 'success', 'Резервное копирование БД завершено', [
         `• Файл: ${fake.fileName}`,
-        '• Яндекс.Диск: ✅ выгружен',
-        '• Google Drive: ✅ выгружен',
+        '• Яндекс.Диск: выгружен',
+        '• Google Drive: выгружен',
       ]);
       onNotify('Резервная копия создана в предпросмотре');
       return;
@@ -610,10 +610,10 @@ export function AdminTab({ previewMode, onNotify, onDataChanged, onMaintenanceCh
   const handleUploadLogs = async () => {
     if (previewMode) {
       const fileName = `log_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.txt`;
-      appendPreviewNotification('LOG_ARCHIVE', 'info', '📋 Архивация логов сервера завершена', [
+      appendPreviewNotification('LOG_ARCHIVE', 'info', 'Архивация логов сервера завершена', [
         `• Файл: ${fileName}`,
-        '• Яндекс.Диск: ✅ выгружен',
-        '• Google Drive: ✅ выгружен',
+        '• Яндекс.Диск: выгружен',
+        '• Google Drive: выгружен',
       ]);
       onNotify('Логи сервера выгружены в облако в предпросмотре (Яндекс.Диск, Google Drive)');
       return;

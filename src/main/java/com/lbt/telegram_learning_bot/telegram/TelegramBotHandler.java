@@ -13,6 +13,7 @@ import com.lbt.telegram_learning_bot.repository.*;
 import com.lbt.telegram_learning_bot.service.*;
 import com.lbt.telegram_learning_bot.service.cloud.CloudStorageFacade;
 import com.lbt.telegram_learning_bot.util.CallbackData;
+import com.lbt.telegram_learning_bot.util.PortalUrlResolver;
 import com.pengrad.telegrambot.TelegramBot;
 import com.pengrad.telegrambot.model.CallbackQuery;
 import com.pengrad.telegrambot.model.Message;
@@ -43,11 +44,23 @@ public class TelegramBotHandler extends BaseHandler {
     private int maxMessageLength;
 
     @Value("${app.portal-url:}")
-    private String portalUrl;
+    private String portalUrl = "";
+
+    @Value("${render.external-url:}")
+    private String renderExternalUrl = "";
+
+    @Value("${render.external-hostname:}")
+    private String renderExternalHostname = "";
+
+    private String getEffectivePortalUrl() {
+        return PortalUrlResolver.resolve(portalUrl, renderExternalUrl, renderExternalHostname);
+    }
 
     @PostConstruct
     public void init() {
-        log.info("TelegramBotHandler (auth & linking mode) initialized");
+        String effectiveUrl = getEffectivePortalUrl();
+        log.info("TelegramBotHandler (auth & linking mode) initialized, portalUrl={}",
+                effectiveUrl.isEmpty() ? "<not set>" : effectiveUrl);
     }
 
     public TelegramBotHandler(TelegramBot telegramBot,
@@ -253,8 +266,9 @@ public class TelegramBotHandler extends BaseHandler {
         StringBuilder msg = new StringBuilder("🌐 Ваш код для входа на веб-портал: `")
                 .append(code)
                 .append("`\n\nДействителен 15 минут. Введите его на странице входа");
-        if (portalUrl != null && !portalUrl.isBlank()) {
-            msg.append(": ").append(portalUrl.trim());
+        String effectivePortalUrl = getEffectivePortalUrl();
+        if (!effectivePortalUrl.isEmpty()) {
+            msg.append(": ").append(effectivePortalUrl);
         } else {
             msg.append(".");
         }
@@ -276,8 +290,9 @@ public class TelegramBotHandler extends BaseHandler {
         StringBuilder msg = new StringBuilder(
                 "🌐 Прохождение курсов, тесты, загрузка материалов и управление БД теперь доступны только на веб-портале.\n\n"
                         + "В Telegram-боте вы можете получить код для входа (`/web`) или связать аккаунты TG ⇄ VK (`/link`).");
-        if (portalUrl != null && !portalUrl.isBlank()) {
-            msg.append("\n\nСайт портала: ").append(portalUrl.trim());
+        String effectivePortalUrl = getEffectivePortalUrl();
+        if (!effectivePortalUrl.isEmpty()) {
+            msg.append("\n\nСайт портала: ").append(effectivePortalUrl);
         }
         BotKeyboard keyboard = buildAuthMenuKeyboard();
         if (messageId != null) {
@@ -291,8 +306,9 @@ public class TelegramBotHandler extends BaseHandler {
         StringBuilder sb = new StringBuilder(
                 "👋 Добро пожаловать!\n\n"
                         + "Обучение, курсы, тесты, статистика и экспорт PDF проходят на веб-портале.");
-        if (portalUrl != null && !portalUrl.isBlank()) {
-            sb.append("\n\n🌐 Сайт портала: ").append(portalUrl.trim());
+        String effectivePortalUrl = getEffectivePortalUrl();
+        if (!effectivePortalUrl.isEmpty()) {
+            sb.append("\n\n🌐 Сайт портала: ").append(effectivePortalUrl);
         }
         sb.append("\n\nДоступные команды бота:\n"
                 + "• `/web` — получить одноразовый код для входа на сайт\n"

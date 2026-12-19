@@ -35,6 +35,8 @@ import {
   filterAdminNotifications,
   getNotificationBadge,
   formatNotificationRelativeTime,
+  parseNotificationLine,
+  stripNotificationEmojis,
 } from './uiHelpers';
 import type { AdminNotificationItem, BugReportItem } from '../types';
 
@@ -843,4 +845,43 @@ test('getNotificationBadge and formatNotificationRelativeTime produce readable o
   assert.equal(formatNotificationRelativeTime(new Date(Date.now() - 2 * 3_600_000).toISOString()), '2 ч. назад');
   assert.equal(formatNotificationRelativeTime(new Date(Date.now() - 3 * 86_400_000).toISOString()), '3 дн. назад');
 });
+
+test('stripNotificationEmojis and parseNotificationLine remove emojis and map status lines to neon icons', () => {
+  assert.equal(
+    stripNotificationEmojis('🟢 Сервер Learn-By-Tests (LBT) успешно запущен'),
+    'Сервер Learn-By-Tests (LBT) успешно запущен'
+  );
+  assert.equal(
+    stripNotificationEmojis('📊 Сводка активности за последний час'),
+    'Сводка активности за последний час'
+  );
+  assert.equal(stripNotificationEmojis('🔧 Режим обслуживания (ТО) ВКЛЮЧЁН'), 'Режим обслуживания (ТО) ВКЛЮЧЁН');
+  assert.equal(stripNotificationEmojis('💾 Плановое резервное копирование'), 'Плановое резервное копирование');
+  assert.equal(stripNotificationEmojis('🐞 Получен новый багрепорт #901'), 'Получен новый багрепорт #901');
+  assert.equal(stripNotificationEmojis('📋 Архивация логов сервера'), 'Архивация логов сервера');
+
+  assert.deepEqual(parseNotificationLine('• Яндекс.Диск: ✅ выгружен (server_logs)'), {
+    text: 'Яндекс.Диск: выгружен (server_logs)',
+    bullet: true,
+    icon: 'check-circle',
+    iconColor: 'green',
+  });
+  assert.deepEqual(parseNotificationLine('• Google Drive: ❌ ошибка загрузки'), {
+    text: 'Google Drive: ошибка загрузки',
+    bullet: true,
+    icon: 'x',
+    iconColor: 'red',
+  });
+  assert.deepEqual(parseNotificationLine('⚠️ Режим ТО включён'), {
+    text: 'Режим ТО включён',
+    bullet: false,
+    icon: 'alert',
+    iconColor: 'amber',
+  });
+  assert.deepEqual(parseNotificationLine('• Время запуска: 18.12.2026 12:28:44 МСК'), {
+    text: 'Время запуска: 18.12.2026 12:28:44 МСК',
+    bullet: true,
+  });
+});
+
 

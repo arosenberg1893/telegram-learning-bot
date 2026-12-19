@@ -5,6 +5,7 @@ import com.lbt.telegram_learning_bot.platform.Platform;
 import com.lbt.telegram_learning_bot.repository.AdminUserRepository;
 import com.lbt.telegram_learning_bot.repository.LinkedAccountRepository;
 import com.lbt.telegram_learning_bot.telegram.TelegramMessageSender;
+import com.lbt.telegram_learning_bot.util.PortalUrlResolver;
 import com.lbt.telegram_learning_bot.vk.VkMessageSender;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,6 +53,16 @@ public class AdminNotificationService {
 
     @Value("${app.portal-url:}")
     private String appPortalUrl = "";
+
+    @Value("${render.external-url:}")
+    private String renderExternalUrl = "";
+
+    @Value("${render.external-hostname:}")
+    private String renderExternalHostname = "";
+
+    private String getEffectivePortalUrl() {
+        return PortalUrlResolver.resolve(appPortalUrl, renderExternalUrl, renderExternalHostname);
+    }
 
     private final AtomicInteger hourlyTgLogins = new AtomicInteger(0);
     private final AtomicInteger hourlyVkLogins = new AtomicInteger(0);
@@ -120,8 +131,9 @@ public class AdminNotificationService {
         lines.add("• Бот ВКонтакте: " + (vkReady ? "активен" : "отключён"));
         lines.add("• Режим авторизации: " + (testingMode ? "тестовый (TESTING_MODE=true)" : "боевой (Telegram / VK)"));
         lines.add("• Режим ТО: ВКЛЮЧЁН по умолчанию при запуске (отключите в админ-панели)");
-        if (appPortalUrl != null && !appPortalUrl.isBlank()) {
-            lines.add("• Портал: " + appPortalUrl.trim());
+        String effectivePortalUrl = getEffectivePortalUrl();
+        if (!effectivePortalUrl.isEmpty()) {
+            lines.add("• Портал: " + effectivePortalUrl);
         }
 
         deliverAlert("STARTUP", "success", header, lines);
@@ -151,8 +163,9 @@ public class AdminNotificationService {
         if (reason != null && !reason.isBlank()) {
             lines.add("• Причина: " + reason.trim());
         }
-        if (appPortalUrl != null && !appPortalUrl.isBlank()) {
-            lines.add("• Портал: " + appPortalUrl.trim());
+        String effectivePortalUrl = getEffectivePortalUrl();
+        if (!effectivePortalUrl.isEmpty()) {
+            lines.add("• Портал: " + effectivePortalUrl);
         }
 
         deliverAlert("SHUTDOWN", "warning", header, lines);
@@ -169,8 +182,9 @@ public class AdminNotificationService {
         lines.add(enabled
                 ? "• Статус: Доступ для обычных пользователей закрыт"
                 : "• Статус: Портал и боты работают в штатном режиме");
-        if (appPortalUrl != null && !appPortalUrl.isBlank()) {
-            lines.add("• Портал: " + appPortalUrl.trim());
+        String effectivePortalUrl = getEffectivePortalUrl();
+        if (!effectivePortalUrl.isEmpty()) {
+            lines.add("• Портал: " + effectivePortalUrl);
         }
 
         deliverAlert("MAINTENANCE", enabled ? "warning" : "info", header, lines);

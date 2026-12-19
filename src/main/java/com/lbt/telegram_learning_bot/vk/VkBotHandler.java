@@ -13,6 +13,7 @@ import com.lbt.telegram_learning_bot.repository.*;
 import com.lbt.telegram_learning_bot.service.*;
 import com.lbt.telegram_learning_bot.service.cloud.CloudStorageFacade;
 import com.lbt.telegram_learning_bot.util.CallbackData;
+import com.lbt.telegram_learning_bot.util.PortalUrlResolver;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -40,7 +41,17 @@ public class VkBotHandler extends BaseHandler {
     private int maxMessageLength;
 
     @Value("${app.portal-url:}")
-    private String portalUrl;
+    private String portalUrl = "";
+
+    @Value("${render.external-url:}")
+    private String renderExternalUrl = "";
+
+    @Value("${render.external-hostname:}")
+    private String renderExternalHostname = "";
+
+    private String getEffectivePortalUrl() {
+        return PortalUrlResolver.resolve(portalUrl, renderExternalUrl, renderExternalHostname);
+    }
 
     public VkBotHandler(VkMessageSender sender,
                         UserSessionService sessionService,
@@ -218,8 +229,9 @@ public class VkBotHandler extends BaseHandler {
         StringBuilder msg = new StringBuilder("🌐 Ваш код для входа на веб-портал: ")
                 .append(code)
                 .append("\n\nДействителен 15 минут. Введите его на странице входа");
-        if (portalUrl != null && !portalUrl.isBlank()) {
-            msg.append(": ").append(portalUrl.trim());
+        String effectivePortalUrl = getEffectivePortalUrl();
+        if (!effectivePortalUrl.isEmpty()) {
+            msg.append(": ").append(effectivePortalUrl);
         } else {
             msg.append(".");
         }
@@ -241,8 +253,9 @@ public class VkBotHandler extends BaseHandler {
         StringBuilder msg = new StringBuilder(
                 "🌐 Прохождение курсов, тесты, загрузка материалов и управление БД теперь доступны только на веб-портале.\n\n"
                         + "В боте ВКонтакте доступны получение кода для входа (/web) и привязка аккаунтов TG ⇄ VK (/link).");
-        if (portalUrl != null && !portalUrl.isBlank()) {
-            msg.append("\n\nСайт портала: ").append(portalUrl.trim());
+        String effectivePortalUrl = getEffectivePortalUrl();
+        if (!effectivePortalUrl.isEmpty()) {
+            msg.append("\n\nСайт портала: ").append(effectivePortalUrl);
         }
         BotKeyboard keyboard = buildAuthMenuKeyboard();
         if (messageId != null) {
@@ -256,8 +269,9 @@ public class VkBotHandler extends BaseHandler {
         StringBuilder sb = new StringBuilder(
                 "👋 Добро пожаловать!\n\n"
                         + "Обучение, курсы, тесты, статистика и экспорт PDF проходят на веб-портале.");
-        if (portalUrl != null && !portalUrl.isBlank()) {
-            sb.append("\n\n🌐 Сайт портала: ").append(portalUrl.trim());
+        String effectivePortalUrl = getEffectivePortalUrl();
+        if (!effectivePortalUrl.isEmpty()) {
+            sb.append("\n\n🌐 Сайт портала: ").append(effectivePortalUrl);
         }
         sb.append("\n\nДоступные команды бота:\n"
                 + "• /web — получить одноразовый код для входа на сайт\n"

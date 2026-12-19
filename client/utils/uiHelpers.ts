@@ -1636,3 +1636,43 @@ export function savePreviewNotifications(items: AdminNotificationItem[]): void {
   }
 }
 
+export interface ParsedNotificationLine {
+  text: string;
+  bullet: boolean;
+  icon?: NeonIconName;
+  iconColor?: NeonColor;
+}
+
+export function stripNotificationEmojis(text: string): string {
+  return text
+    .replace(/[\p{Extended_Pictographic}\uFE0E\uFE0F\u200D✓✔✕✖⚠⚡⭐]+/gu, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s+([.,!?;:])/g, '$1')
+    .replace(/:\s+(?=[.,!?;:])/g, ':')
+    .trim();
+}
+
+export function parseNotificationLine(rawLine: string): ParsedNotificationLine {
+  const trimmed = rawLine.trim();
+  const bullet = /^([•·\-*]\s+)/.test(trimmed);
+  const withoutBullet = bullet ? trimmed.replace(/^([•·\-*]\s+)/, '') : trimmed;
+
+  let icon: NeonIconName | undefined;
+  let iconColor: NeonColor | undefined;
+
+  if (/[✅✔✓🟢]/.test(withoutBullet)) {
+    icon = 'check-circle';
+    iconColor = 'green';
+  } else if (/[❌✖✕🔴🛑]/.test(withoutBullet)) {
+    icon = 'x';
+    iconColor = 'red';
+  } else if (/[⚠🟡]/.test(withoutBullet)) {
+    icon = 'alert';
+    iconColor = 'amber';
+  }
+
+  const text = stripNotificationEmojis(withoutBullet);
+  return icon ? { text, bullet, icon, iconColor } : { text, bullet };
+}
+
+
