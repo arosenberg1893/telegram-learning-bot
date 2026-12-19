@@ -163,6 +163,27 @@ export function Sidebar({
             <div className="text-[11px] font-bold uppercase tracking-wider text-[#8b94a8] px-1">
               Администрирование
             </div>
+            <div
+              className="metric-row clickable"
+              onClick={() => {
+                onNavigate('admin');
+                setTimeout(() => window.dispatchEvent(new CustomEvent('lbt-admin-open-notifications')), 0);
+              }}
+            >
+              <NeonIcon
+                name="bell"
+                color={(adminOverview.unreadNotificationsCount ?? 0) > 0 ? 'amber' : 'cyan'}
+                size={15}
+              />
+              <div className="flex-1 text-xs text-[#8b94a8]">Уведомления</div>
+              <div
+                className={`text-xs font-bold tabular-nums ${
+                  (adminOverview.unreadNotificationsCount ?? 0) > 0 ? 'text-[#fbbf24]' : 'text-[#e8ecf3]'
+                }`}
+              >
+                {adminOverview.unreadNotificationsCount ?? 0}
+              </div>
+            </div>
             <div className="metric-row clickable" onClick={() => onNavigate('admin')}>
               <NeonIcon name="image" color={adminOverview.pendingImagesCount > 0 ? 'amber' : 'green'} size={15} />
               <div className="flex-1 text-xs text-[#8b94a8]">Ожидают фото</div>

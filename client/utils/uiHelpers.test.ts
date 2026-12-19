@@ -32,8 +32,11 @@ import {
   buildBugReportsExportFilename,
   formatBugReportsToTxt,
   clampTestQuestionsPerBlock,
+  filterAdminNotifications,
+  getNotificationBadge,
+  formatNotificationRelativeTime,
 } from './uiHelpers';
-import type { BugReportItem } from '../types';
+import type { AdminNotificationItem, BugReportItem } from '../types';
 
 const sampleCourses: CourseSummary[] = [
   {
@@ -788,3 +791,56 @@ test('clampTestQuestionsPerBlock enforces 1..20 bounds and defaults to 2 on miss
   assert.equal(clampTestQuestionsPerBlock(20), 20);
   assert.equal(clampTestQuestionsPerBlock(99), 20);
 });
+
+test('filterAdminNotifications filters by category, unread status, and search query', () => {
+  const sample: AdminNotificationItem[] = [
+    {
+      id: 1,
+      type: 'STARTUP',
+      severity: 'success',
+      title: '🟢 Сервер запущен',
+      message: 'Telegram активен',
+      lines: ['Режим ТО: ВКЛЮЧЁН'],
+      read: false,
+      createdAt: new Date().toISOString(),
+    },
+    {
+      id: 2,
+      type: 'BACKUP',
+      severity: 'success',
+      title: '💾 Бэкап завершён',
+      message: 'backup_2026.dump',
+      read: true,
+      createdAt: new Date().toISOString(),
+    },
+    {
+      id: 3,
+      type: 'BUG_REPORT',
+      severity: 'warning',
+      title: '🐞 Багрепорт #12',
+      message: 'Опечатка в вопросе',
+      read: false,
+      createdAt: new Date().toISOString(),
+    },
+  ];
+
+  assert.equal(filterAdminNotifications(sample, 'ALL', '').length, 3);
+  assert.deepEqual(filterAdminNotifications(sample, 'UNREAD', '').map((n) => n.id), [1, 3]);
+  assert.deepEqual(filterAdminNotifications(sample, 'SERVER', '').map((n) => n.id), [1]);
+  assert.deepEqual(filterAdminNotifications(sample, 'STORAGE', '').map((n) => n.id), [2]);
+  assert.deepEqual(filterAdminNotifications(sample, 'REPORTS', '').map((n) => n.id), [3]);
+  assert.deepEqual(filterAdminNotifications(sample, 'ALL', 'включён').map((n) => n.id), [1]);
+  assert.deepEqual(filterAdminNotifications(sample, 'UNREAD', 'опечатка').map((n) => n.id), [3]);
+});
+
+test('getNotificationBadge and formatNotificationRelativeTime produce readable outputs', () => {
+  assert.equal(getNotificationBadge('MAINTENANCE').label, 'РЕЖИМ ТО');
+  assert.equal(getNotificationBadge('SHUTDOWN').color, 'red');
+  assert.equal(getNotificationBadge('LOG_ARCHIVE').icon, 'file-text');
+
+  assert.equal(formatNotificationRelativeTime(new Date(Date.now() - 10_000).toISOString()), 'только что');
+  assert.equal(formatNotificationRelativeTime(new Date(Date.now() - 5 * 60_000).toISOString()), '5 мин. назад');
+  assert.equal(formatNotificationRelativeTime(new Date(Date.now() - 2 * 3_600_000).toISOString()), '2 ч. назад');
+  assert.equal(formatNotificationRelativeTime(new Date(Date.now() - 3 * 86_400_000).toISOString()), '3 дн. назад');
+});
+

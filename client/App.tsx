@@ -9,9 +9,16 @@ import { RunnerTab } from './components/RunnerTab';
 import { SettingsTab } from './components/SettingsTab';
 import { Sidebar } from './components/Sidebar';
 import { StatsTab } from './components/StatsTab';
-import { PREVIEW_ADMIN_OVERVIEW, PREVIEW_RESUME, PREVIEW_SETTINGS, PREVIEW_STATS } from './previewData';
+import {
+  PREVIEW_ADMIN_NOTIFICATIONS,
+  PREVIEW_ADMIN_OVERVIEW,
+  PREVIEW_RESUME,
+  PREVIEW_SETTINGS,
+  PREVIEW_STATS,
+} from './previewData';
 import type { AdminOverview, AuthSession, ResumeStudyInfo, StatsData, UserSettingsData } from './types';
 import {
+  loadPreviewNotifications,
   loadStoredFocusMode,
   loadUserStreak,
   resolveToastPresentation,
@@ -138,7 +145,16 @@ export default function App() {
     if (previewMode) {
       setStats({ ...PREVIEW_STATS });
       setResumeInfo({ ...PREVIEW_RESUME });
-      setAdminOverview(session.admin ? { ...PREVIEW_ADMIN_OVERVIEW } : null);
+      const unread = loadPreviewNotifications(PREVIEW_ADMIN_NOTIFICATIONS).filter((n) => !n.read).length;
+      setAdminOverview((prev) =>
+        session.admin
+          ? {
+              ...PREVIEW_ADMIN_OVERVIEW,
+              maintenanceMode: prev ? prev.maintenanceMode : PREVIEW_ADMIN_OVERVIEW.maintenanceMode,
+              unreadNotificationsCount: unread,
+            }
+          : null
+      );
       return;
     }
     api.getStats().then(setStats).catch(() => {});
@@ -500,7 +516,15 @@ export default function App() {
                 />
               )}
               {activeTab === 'admin' && session.admin && (
-                <AdminTab previewMode={previewMode} onNotify={notify} onDataChanged={refreshSidebar} />
+                <AdminTab
+                  previewMode={previewMode}
+                  onNotify={notify}
+                  onDataChanged={refreshSidebar}
+                  onMaintenanceChanged={(enabled) => {
+                    setMaintenanceMode(enabled);
+                    setAdminOverview((prev) => (prev ? { ...prev, maintenanceMode: enabled } : prev));
+                  }}
+                />
               )}
               {activeTab === 'runner' && <RunnerTab onNotify={notify} />}
             </main>

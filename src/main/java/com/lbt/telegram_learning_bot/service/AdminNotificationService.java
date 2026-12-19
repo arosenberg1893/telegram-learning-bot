@@ -33,6 +33,7 @@ public class AdminNotificationService {
     private final LinkedAccountRepository linkedAccountRepository;
     private final TelegramMessageSender telegramMessageSender;
     private final VkMessageSender vkMessageSender;
+    private AdminNotificationFeedService feedService;
 
     @Value("${telegram.bot.token:}")
     private String telegramBotToken;
@@ -64,10 +65,27 @@ public class AdminNotificationService {
             @Autowired(required = false) TelegramMessageSender telegramMessageSender,
             @Autowired(required = false) VkMessageSender vkMessageSender
     ) {
+        this(adminUserRepository, linkedAccountRepository, telegramMessageSender, vkMessageSender, null);
+    }
+
+    @Autowired
+    public AdminNotificationService(
+            AdminUserRepository adminUserRepository,
+            LinkedAccountRepository linkedAccountRepository,
+            @Autowired(required = false) TelegramMessageSender telegramMessageSender,
+            @Autowired(required = false) VkMessageSender vkMessageSender,
+            @Autowired(required = false) AdminNotificationFeedService feedService
+    ) {
         this.adminUserRepository = adminUserRepository;
         this.linkedAccountRepository = linkedAccountRepository;
         this.telegramMessageSender = telegramMessageSender;
         this.vkMessageSender = vkMessageSender;
+        this.feedService = feedService;
+    }
+
+    @Autowired(required = false)
+    public void setFeedService(AdminNotificationFeedService feedService) {
+        this.feedService = feedService;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -101,11 +119,12 @@ public class AdminNotificationService {
         lines.add("• Telegram-бот: " + (tgReady ? "активен" : "не настроен"));
         lines.add("• Бот ВКонтакте: " + (vkReady ? "активен" : "отключён"));
         lines.add("• Режим авторизации: " + (testingMode ? "тестовый (TESTING_MODE=true)" : "боевой (Telegram / VK)"));
+        lines.add("• Режим ТО: ВКЛЮЧЁН по умолчанию при запуске (отключите в админ-панели)");
         if (appPortalUrl != null && !appPortalUrl.isBlank()) {
             lines.add("• Портал: " + appPortalUrl.trim());
         }
 
-        deliverAlert(header, lines);
+        deliverAlert("STARTUP", "success", header, lines);
     }
 
     @EventListener(ContextClosedEvent.class)
@@ -136,7 +155,25 @@ public class AdminNotificationService {
             lines.add("• Портал: " + appPortalUrl.trim());
         }
 
-        deliverAlert(header, lines);
+        deliverAlert("SHUTDOWN", "warning", header, lines);
+    }
+
+    public void notifyMaintenanceChanged(boolean enabled) {
+        String header = enabled
+                ? "🔧 Режим обслуживания (ТО) ВКЛЮЧЁН"
+                : "✅ Режим обслуживания (ТО) ВЫКЛЮЧЕН";
+
+        String changedAt = ZonedDateTime.now(MOSCOW_ZONE).format(STARTUP_TIME_FORMAT) + " МСК";
+        List<String> lines = new ArrayList<>();
+        lines.add("• Время изменения: " + changedAt);
+        lines.add(enabled
+                ? "• Статус: Доступ для обычных пользователей закрыт"
+                : "• Статус: Портал и боты работают в штатном режиме");
+        if (appPortalUrl != null && !appPortalUrl.isBlank()) {
+            lines.add("• Портал: " + appPortalUrl.trim());
+        }
+
+        deliverAlert("MAINTENANCE", enabled ? "warning" : "info", header, lines);
     }
 
     public void notifyLogArchiveResult(boolean scheduled, String fileName, Map<String, Boolean> uploadResults, Throwable error) {
@@ -164,7 +201,7 @@ public class AdminNotificationService {
             }
         }
 
-        deliverAlert(header, lines);
+        deliverAlert("LOG_ARCHIVE", error == null ? "info" : "error", header, lines);
     }
 
     private boolean isTelegramConfigured() {
@@ -199,7 +236,7 @@ public class AdminNotificationService {
             }
         }
 
-        deliverAlert(header, lines);
+        deliverAlert("BACKUP", error == null ? "success" : "error", header, lines);
     }
 
     public void notifyNewBugReport(QuestionBugReport report) {
@@ -256,7 +293,7 @@ public class AdminNotificationService {
             lines.add("Описание: " + truncate(report.getDescription(), 500));
         }
 
-        deliverAlert(header, lines);
+        deliverAlert("BUG_REPORT", "warning", header, lines);
     }
 
     public void recordAuthLogin(Platform platform) {
@@ -311,10 +348,22 @@ public class AdminNotificationService {
         }
         lines.add("• В курсах: " + (courses.isEmpty() ? "нет активности по курсам" : String.join(", ", courses)));
 
-        deliverAlert(header, lines);
+        deliverAlert("HOURLY_DIGEST", "info", header, lines);
     }
 
     private void deliverAlert(String header, List<String> lines) {
+        deliverAlert("SYSTEM_ALERT", "info", header, lines);
+    }
+
+    private void deliverAlert(String type, String severity, String header, List<String> lines) {
+        if (feedService != null) {
+            try {
+                feedService.recordEvent(type, severity, header, lines);
+            } catch (Exception e) {
+                log.debug("Failed to record event in admin notification feed: {}", e.getMessage());
+            }
+        }
+
         AdminRecipients recipients = resolveRecipients();
         if (recipients.tgTargets().isEmpty() && recipients.vkTargets().isEmpty()) {
             return;

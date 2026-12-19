@@ -5,6 +5,7 @@ import com.lbt.telegram_learning_bot.repository.MaintenanceStateRepository;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,25 +25,31 @@ public class MaintenanceModeService {
 
     private MaintenanceState state;
 
+    @Autowired(required = false)
+    private AdminNotificationService adminNotificationService;
+
+    public void setAdminNotificationService(AdminNotificationService adminNotificationService) {
+        this.adminNotificationService = adminNotificationService;
+    }
+
     @PostConstruct
     public void init() {
         List<MaintenanceState> all = maintenanceStateRepository.findAll();
         if (all.isEmpty()) {
             state = new MaintenanceState();
-            state.setMaintenanceEnabled(false);
-            maintenanceStateRepository.save(state);
-            log.info("Initialized maintenance mode: disabled");
         } else {
             state = all.get(0);
-            log.info("Loaded maintenance mode: enabled={}", state.isMaintenanceEnabled());
         }
+        state.setMaintenanceEnabled(true);
+        maintenanceStateRepository.save(state);
+        log.info("Maintenance mode ENABLED by default on backend startup (safety measure). Admin must disable it manually.");
     }
 
     /**
      * Проверяет, включён ли режим обслуживания.
      */
     public boolean isMaintenance() {
-        return state.isMaintenanceEnabled();
+        return state != null && state.isMaintenanceEnabled();
     }
 
     /**
@@ -50,10 +57,16 @@ public class MaintenanceModeService {
      */
     @Transactional
     public void enableMaintenance() {
+        if (state == null) {
+            state = new MaintenanceState();
+        }
         if (!state.isMaintenanceEnabled()) {
             state.setMaintenanceEnabled(true);
             maintenanceStateRepository.save(state);
             log.info("Maintenance mode ENABLED");
+            if (adminNotificationService != null) {
+                adminNotificationService.notifyMaintenanceChanged(true);
+            }
         }
     }
 
@@ -62,10 +75,13 @@ public class MaintenanceModeService {
      */
     @Transactional
     public void disableMaintenance() {
-        if (state.isMaintenanceEnabled()) {
+        if (state != null && state.isMaintenanceEnabled()) {
             state.setMaintenanceEnabled(false);
             maintenanceStateRepository.save(state);
             log.info("Maintenance mode DISABLED");
+            if (adminNotificationService != null) {
+                adminNotificationService.notifyMaintenanceChanged(false);
+            }
         }
     }
 
@@ -74,7 +90,7 @@ public class MaintenanceModeService {
      */
     @Transactional
     public void toggleMaintenance() {
-        if (state.isMaintenanceEnabled()) {
+        if (isMaintenance()) {
             disableMaintenance();
         } else {
             enableMaintenance();

@@ -234,6 +234,7 @@ export interface AdminOverview {
   pendingImagesCount: number;
   maintenanceMode: boolean;
   backupsCount: number;
+  unreadNotificationsCount?: number;
 }
 
 export interface AdminTopicNode {
@@ -295,5 +296,31 @@ export interface BugReportItem {
   adminComment?: string | null;
   createdAt: string;
   resolvedAt?: string | null;
+}
+
+export type AdminNotificationType =
+  | 'STARTUP'
+  | 'SHUTDOWN'
+  | 'BACKUP'
+  | 'LOG_ARCHIVE'
+  | 'BUG_REPORT'
+  | 'HOURLY_DIGEST'
+  | 'MAINTENANCE'
+  | 'SYSTEM_ALERT';
+
+export interface AdminNotificationItem {
+  id: number;
+  type: AdminNotificationType;
+  severity: 'info' | 'success' | 'warning' | 'error';
+  title: string;
+  message: string;
+  lines?: string[];
+  read: boolean;
+  createdAt: string;
+}
+
+export interface AdminNotificationsResponse {
+  notifications: AdminNotificationItem[];
+  unreadCount: number;
 }
 

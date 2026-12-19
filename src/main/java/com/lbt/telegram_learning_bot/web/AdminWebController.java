@@ -47,10 +47,16 @@ public class AdminWebController {
     private final ServerLogService serverLogService;
     private final ObjectMapper objectMapper;
     private AdminNotificationService adminNotificationService;
+    private AdminNotificationFeedService adminNotificationFeedService;
 
     @Autowired(required = false)
     public void setAdminNotificationService(AdminNotificationService adminNotificationService) {
         this.adminNotificationService = adminNotificationService;
+    }
+
+    @Autowired(required = false)
+    public void setAdminNotificationFeedService(AdminNotificationFeedService adminNotificationFeedService) {
+        this.adminNotificationFeedService = adminNotificationFeedService;
     }
 
     @GetMapping("/overview")
@@ -60,6 +66,7 @@ public class AdminWebController {
                 .mapToLong(c -> courseImportService.collectCourseImages(c.getId()).size())
                 .sum();
         int backups = backupService.getLatestBackups().size();
+        long unread = adminNotificationFeedService != null ? adminNotificationFeedService.getUnreadCount() : 0L;
         return new AdminOverviewDto(
                 courseRepository.count(),
                 sectionRepository.count(),
@@ -67,7 +74,8 @@ public class AdminWebController {
                 questionRepository.count(),
                 pending,
                 maintenanceModeService.isMaintenance(),
-                backups
+                backups,
+                unread
         );
     }
 
@@ -334,6 +342,52 @@ public class AdminWebController {
         headers.setContentType(MediaType.TEXT_PLAIN);
         headers.set(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"backend.log\"");
         return ResponseEntity.ok().headers(headers).body(bytes);
+    }
+
+    @GetMapping("/notifications")
+    public Map<String, Object> listNotifications() {
+        List<AdminNotificationDto> list = adminNotificationFeedService != null
+                ? adminNotificationFeedService.getNotifications()
+                : List.of();
+        long unread = adminNotificationFeedService != null
+                ? adminNotificationFeedService.getUnreadCount()
+                : 0L;
+        return Map.of(
+                "notifications", list,
+                "unreadCount", unread
+        );
+    }
+
+    @PostMapping("/notifications/{id}/read")
+    public Map<String, Object> markNotificationRead(@PathVariable Long id) {
+        if (adminNotificationFeedService != null) {
+            adminNotificationFeedService.markAsRead(id);
+        }
+        return Map.of("success", true, "id", id);
+    }
+
+    @PostMapping("/notifications/read-all")
+    public Map<String, Object> markAllNotificationsRead() {
+        if (adminNotificationFeedService != null) {
+            adminNotificationFeedService.markAllAsRead();
+        }
+        return Map.of("success", true);
+    }
+
+    @DeleteMapping("/notifications/{id}")
+    public Map<String, Object> deleteNotification(@PathVariable Long id) {
+        if (adminNotificationFeedService != null) {
+            adminNotificationFeedService.deleteNotification(id);
+        }
+        return Map.of("deleted", true, "id", id);
+    }
+
+    @DeleteMapping("/notifications/clear")
+    public Map<String, Object> clearAllNotifications() {
+        if (adminNotificationFeedService != null) {
+            adminNotificationFeedService.clearAll();
+        }
+        return Map.of("cleared", true);
     }
 
     private void validateBackupFileName(String fileName) {

@@ -1,5 +1,7 @@
 import type { NeonColor, NeonIconName } from '../components/NeonIcon';
 import type {
+  AdminNotificationItem,
+  AdminNotificationType,
   BugReportItem,
   BugReportStatus,
   CourseDetail,
@@ -1540,3 +1542,97 @@ export function clampTestQuestionsPerBlock(value?: number | null): number {
   if (value == null || !Number.isFinite(value)) return 2;
   return Math.max(1, Math.min(20, Math.round(value)));
 }
+
+export type AdminNotificationCategoryFilter = 'ALL' | 'UNREAD' | 'SERVER' | 'STORAGE' | 'REPORTS';
+
+export const ADMIN_NOTIFICATIONS_STORAGE_KEY = 'lbt_preview_admin_notifications';
+
+export function filterAdminNotifications(
+  items: AdminNotificationItem[],
+  filter: AdminNotificationCategoryFilter,
+  search: string
+): AdminNotificationItem[] {
+  const q = search.trim().toLowerCase();
+  return items.filter((item) => {
+    if (filter === 'UNREAD' && item.read) return false;
+    if (filter === 'SERVER' && !['STARTUP', 'SHUTDOWN', 'MAINTENANCE'].includes(item.type)) return false;
+    if (filter === 'STORAGE' && !['BACKUP', 'LOG_ARCHIVE'].includes(item.type)) return false;
+    if (filter === 'REPORTS' && !['BUG_REPORT', 'HOURLY_DIGEST'].includes(item.type)) return false;
+
+    if (!q) return true;
+    if (item.title && item.title.toLowerCase().includes(q)) return true;
+    if (item.message && item.message.toLowerCase().includes(q)) return true;
+    if (item.lines && item.lines.some((l) => l.toLowerCase().includes(q))) return true;
+    return false;
+  });
+}
+
+export function getNotificationBadge(type: AdminNotificationType): {
+  label: string;
+  color: NeonColor;
+  icon: NeonIconName;
+} {
+  switch (type) {
+    case 'STARTUP':
+      return { label: 'СТАРТ СЕРВЕРА', color: 'green', icon: 'server' };
+    case 'SHUTDOWN':
+      return { label: 'ОСТАНОВКА', color: 'red', icon: 'alert' };
+    case 'MAINTENANCE':
+      return { label: 'РЕЖИМ ТО', color: 'amber', icon: 'wrench' };
+    case 'BACKUP':
+      return { label: 'БЭКАП БД', color: 'purple', icon: 'database' };
+    case 'LOG_ARCHIVE':
+      return { label: 'ЛОГИ СЕРВЕРА', color: 'cyan', icon: 'file-text' };
+    case 'BUG_REPORT':
+      return { label: 'БАГРЕПОРТ', color: 'orange', icon: 'bug' };
+    case 'HOURLY_DIGEST':
+      return { label: 'СВОДКА', color: 'blue', icon: 'bar-chart' };
+    case 'SYSTEM_ALERT':
+    default:
+      return { label: 'СИСТЕМА', color: 'cyan', icon: 'alert' };
+  }
+}
+
+export function formatNotificationRelativeTime(isoString: string): string {
+  try {
+    const d = new Date(isoString);
+    const now = Date.now();
+    const diffMs = now - d.getTime();
+    if (diffMs < 0 || Number.isNaN(diffMs)) {
+      return d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+    }
+    const sec = Math.floor(diffMs / 1000);
+    if (sec < 60) return 'только что';
+    const min = Math.floor(sec / 60);
+    if (min < 60) return `${min} мин. назад`;
+    const hours = Math.floor(min / 60);
+    if (hours < 24) return `${hours} ч. назад`;
+    const days = Math.floor(hours / 24);
+    if (days < 7) return `${days} дн. назад`;
+    return d.toLocaleDateString('ru-RU');
+  } catch {
+    return isoString;
+  }
+}
+
+export function loadPreviewNotifications(initialItems: AdminNotificationItem[]): AdminNotificationItem[] {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return initialItems;
+    const raw = window.localStorage.getItem(ADMIN_NOTIFICATIONS_STORAGE_KEY);
+    if (!raw) return initialItems;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : initialItems;
+  } catch {
+    return initialItems;
+  }
+}
+
+export function savePreviewNotifications(items: AdminNotificationItem[]): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    window.localStorage.setItem(ADMIN_NOTIFICATIONS_STORAGE_KEY, JSON.stringify(items));
+  } catch {
+    // ignore storage error
+  }
+}
+

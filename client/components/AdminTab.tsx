@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import {
   PREVIEW_ADMIN_COURSES,
+  PREVIEW_ADMIN_NOTIFICATIONS,
   PREVIEW_ADMIN_OVERVIEW,
   PREVIEW_BACKUPS,
   PREVIEW_BUG_REPORTS,
@@ -10,6 +11,7 @@ import {
 } from '../previewData';
 import type {
   AdminCourseNode,
+  AdminNotificationItem,
   AdminOverview,
   BackupEntry,
   BugReportItem,
@@ -23,9 +25,12 @@ import {
   filterBugReports,
   formatBugReportsToTxt,
   loadPreviewBugReports,
+  loadPreviewNotifications,
+  savePreviewNotifications,
   triggerTextFileDownload,
   updatePreviewBugReport,
 } from '../utils/uiHelpers';
+import { AdminNotificationsPanel } from './AdminNotificationsPanel';
 import { RichContent } from './ContentFormatting';
 import { NeonDot, NeonIcon } from './NeonIcon';
 
@@ -33,6 +38,7 @@ interface AdminTabProps {
   previewMode: boolean;
   onNotify: (msg: string) => void;
   onDataChanged?: () => void;
+  onMaintenanceChanged?: (enabled: boolean) => void;
 }
 
 type AdminModal =
@@ -66,12 +72,13 @@ function formatIsoDate(iso: string): string {
   }
 }
 
-export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps) {
-  const [subTab, setSubTab] = useState<'courses' | 'reports' | 'database'>('courses');
+export function AdminTab({ previewMode, onNotify, onDataChanged, onMaintenanceChanged }: AdminTabProps) {
+  const [subTab, setSubTab] = useState<'courses' | 'reports' | 'notifications' | 'database'>('courses');
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [courses, setCourses] = useState<AdminCourseNode[]>([]);
   const [backups, setBackups] = useState<BackupEntry[]>([]);
   const [bugReports, setBugReports] = useState<BugReportItem[]>([]);
+  const [notifications, setNotifications] = useState<AdminNotificationItem[]>([]);
   const [reportFilter, setReportFilter] = useState<'ALL' | BugReportStatus>('OPEN');
   const [reportQuery, setReportQuery] = useState('');
   const [reportCommentDrafts, setReportCommentDrafts] = useState<Record<number, string>>({});
@@ -95,25 +102,63 @@ export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps
   const [pendingLoading, setPendingLoading] = useState(false);
   const [restoreFile, setRestoreFile] = useState<File | null>(null);
 
+  const appendPreviewNotification = (
+    type: AdminNotificationItem['type'],
+    severity: AdminNotificationItem['severity'],
+    title: string,
+    lines: string[]
+  ) => {
+    setNotifications((prev) => {
+      const next: AdminNotificationItem[] = [
+        {
+          id: Date.now(),
+          type,
+          severity,
+          title,
+          message: lines.join('\n'),
+          lines,
+          read: false,
+          createdAt: new Date().toISOString(),
+        },
+        ...prev,
+      ];
+      savePreviewNotifications(next);
+      const unread = next.filter((n) => !n.read).length;
+      setOverview((ov) => (ov ? { ...ov, unreadNotificationsCount: unread } : ov));
+      return next;
+    });
+    setTimeout(() => onDataChanged?.(), 0);
+  };
+
   const loadAll = async () => {
     setLoading(true);
     try {
       if (previewMode) {
-        setOverview(PREVIEW_ADMIN_OVERVIEW);
+        const previewNotes = loadPreviewNotifications(PREVIEW_ADMIN_NOTIFICATIONS);
+        const unread = previewNotes.filter((n) => !n.read).length;
+        setNotifications(previewNotes);
+        setOverview((prev) => ({
+          ...PREVIEW_ADMIN_OVERVIEW,
+          maintenanceMode: prev ? prev.maintenanceMode : PREVIEW_ADMIN_OVERVIEW.maintenanceMode,
+          backupsCount: prev ? prev.backupsCount : PREVIEW_ADMIN_OVERVIEW.backupsCount,
+          unreadNotificationsCount: unread,
+        }));
         setCourses(PREVIEW_ADMIN_COURSES);
         setBackups(PREVIEW_BACKUPS);
         setBugReports(loadPreviewBugReports(PREVIEW_BUG_REPORTS));
       } else {
-        const [ov, cs, bks, reports] = await Promise.all([
+        const [ov, cs, bks, reports, notifRes] = await Promise.all([
           api.adminOverview(),
           api.adminCourses(),
           api.adminListBackups(),
           api.adminListBugReports('ALL'),
+          api.adminGetNotifications().catch(() => ({ notifications: [], unreadCount: 0 })),
         ]);
-        setOverview(ov);
+        setOverview({ ...ov, unreadNotificationsCount: notifRes.unreadCount ?? ov.unreadNotificationsCount ?? 0 });
         setCourses(cs);
         setBackups(bks);
         setBugReports(reports);
+        setNotifications(notifRes.notifications || []);
       }
     } catch (err) {
       onNotify(err instanceof ApiError ? err.message : 'Ошибка загрузки данных администратора');
@@ -125,6 +170,12 @@ export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps
   useEffect(() => {
     loadAll();
   }, [previewMode]);
+
+  useEffect(() => {
+    const onOpenNotifications = () => setSubTab('notifications');
+    window.addEventListener('lbt-admin-open-notifications', onOpenNotifications);
+    return () => window.removeEventListener('lbt-admin-open-notifications', onOpenNotifications);
+  }, []);
 
   const handleUpdateBugReportStatus = async (report: BugReportItem, nextStatus: BugReportStatus) => {
     const commentDraft =
@@ -448,8 +499,21 @@ export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps
 
   const handleToggleMaintenance = async () => {
     if (previewMode) {
-      setOverview((prev) => (prev ? { ...prev, maintenanceMode: !prev.maintenanceMode } : prev));
-      onNotify('Статус режима обслуживания переключён в предпросмотре');
+      const nextState = !(overview?.maintenanceMode ?? false);
+      setOverview((prev) => (prev ? { ...prev, maintenanceMode: nextState } : prev));
+      onMaintenanceChanged?.(nextState);
+      appendPreviewNotification(
+        'MAINTENANCE',
+        nextState ? 'warning' : 'info',
+        nextState ? '🔧 Режим обслуживания (ТО) ВКЛЮЧЁН' : '✅ Режим обслуживания (ТО) ВЫКЛЮЧЕН',
+        [
+          `• Время изменения: ${new Date().toLocaleString('ru-RU')}`,
+          nextState
+            ? '• Статус: Доступ для обычных пользователей закрыт'
+            : '• Статус: Портал и боты работают в штатном режиме',
+        ]
+      );
+      onNotify(nextState ? 'Режим обслуживания включён' : 'Режим обслуживания выключен');
       return;
     }
     setBusy(true);
@@ -457,6 +521,7 @@ export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps
       const res = await api.adminToggleMaintenance();
       setOverview((prev) => (prev ? { ...prev, maintenanceMode: res.maintenanceMode } : prev));
       onNotify(res.maintenanceMode ? 'Режим обслуживания включён' : 'Режим обслуживания выключен');
+      await loadAll();
       onDataChanged?.();
     } catch (err) {
       onNotify(err instanceof ApiError ? err.message : 'Ошибка переключения режима ТО');
@@ -474,6 +539,11 @@ export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps
       };
       setBackups((prev) => [fake, ...prev]);
       setOverview((prev) => (prev ? { ...prev, backupsCount: prev.backupsCount + 1 } : prev));
+      appendPreviewNotification('BACKUP', 'success', '💾 Резервное копирование БД завершено', [
+        `• Файл: ${fake.fileName}`,
+        '• Яндекс.Диск: ✅ выгружен',
+        '• Google Drive: ✅ выгружен',
+      ]);
       onNotify('Резервная копия создана в предпросмотре');
       return;
     }
@@ -539,6 +609,12 @@ export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps
 
   const handleUploadLogs = async () => {
     if (previewMode) {
+      const fileName = `log_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.txt`;
+      appendPreviewNotification('LOG_ARCHIVE', 'info', '📋 Архивация логов сервера завершена', [
+        `• Файл: ${fileName}`,
+        '• Яндекс.Диск: ✅ выгружен',
+        '• Google Drive: ✅ выгружен',
+      ]);
       onNotify('Логи сервера выгружены в облако в предпросмотре (Яндекс.Диск, Google Drive)');
       return;
     }
@@ -551,6 +627,7 @@ export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps
         .map(([k]) => k)
         .join(', ');
       onNotify(cloudOk ? `Логи выгружены в облако: ${res.fileName} (${cloudOk})` : `Логи выгружены: ${res.fileName}`);
+      await loadAll();
     } catch (err) {
       onNotify(err instanceof ApiError ? err.message : 'Ошибка выгрузки логов');
     } finally {
@@ -570,9 +647,108 @@ export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps
     );
   };
 
+  const handleMarkNotificationRead = async (id: number) => {
+    if (previewMode) {
+      setNotifications((prev) => {
+        const next = prev.map((n) => (n.id === id ? { ...n, read: true } : n));
+        savePreviewNotifications(next);
+        setOverview((ov) => (ov ? { ...ov, unreadNotificationsCount: next.filter((n) => !n.read).length } : ov));
+        return next;
+      });
+      setTimeout(() => onDataChanged?.(), 0);
+      return;
+    }
+    try {
+      await api.adminMarkNotificationRead(id);
+      setNotifications((prev) => {
+        const next = prev.map((n) => (n.id === id ? { ...n, read: true } : n));
+        setOverview((ov) => (ov ? { ...ov, unreadNotificationsCount: next.filter((n) => !n.read).length } : ov));
+        return next;
+      });
+      onDataChanged?.();
+    } catch (err) {
+      onNotify(err instanceof ApiError ? err.message : 'Не удалось обновить уведомление');
+    }
+  };
+
+  const handleMarkAllNotificationsRead = async () => {
+    if (previewMode) {
+      setNotifications((prev) => {
+        const next = prev.map((n) => ({ ...n, read: true }));
+        savePreviewNotifications(next);
+        setOverview((ov) => (ov ? { ...ov, unreadNotificationsCount: 0 } : ov));
+        return next;
+      });
+      setTimeout(() => onDataChanged?.(), 0);
+      onNotify('Все уведомления отмечены прочитанными');
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.adminMarkAllNotificationsRead();
+      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      setOverview((ov) => (ov ? { ...ov, unreadNotificationsCount: 0 } : ov));
+      onNotify('Все уведомления отмечены прочитанными');
+      onDataChanged?.();
+    } catch (err) {
+      onNotify(err instanceof ApiError ? err.message : 'Не удалось обновить уведомления');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteNotification = async (id: number) => {
+    if (previewMode) {
+      setNotifications((prev) => {
+        const next = prev.filter((n) => n.id !== id);
+        savePreviewNotifications(next);
+        setOverview((ov) => (ov ? { ...ov, unreadNotificationsCount: next.filter((n) => !n.read).length } : ov));
+        return next;
+      });
+      setTimeout(() => onDataChanged?.(), 0);
+      onNotify('Уведомление удалено');
+      return;
+    }
+    try {
+      await api.adminDeleteNotification(id);
+      setNotifications((prev) => {
+        const next = prev.filter((n) => n.id !== id);
+        setOverview((ov) => (ov ? { ...ov, unreadNotificationsCount: next.filter((n) => !n.read).length } : ov));
+        return next;
+      });
+      onDataChanged?.();
+    } catch (err) {
+      onNotify(err instanceof ApiError ? err.message : 'Не удалось удалить уведомление');
+    }
+  };
+
+  const handleClearNotifications = async () => {
+    if (previewMode) {
+      setNotifications([]);
+      savePreviewNotifications([]);
+      setOverview((ov) => (ov ? { ...ov, unreadNotificationsCount: 0 } : ov));
+      setTimeout(() => onDataChanged?.(), 0);
+      onNotify('Лента уведомлений очищена');
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.adminClearNotifications();
+      setNotifications([]);
+      setOverview((ov) => (ov ? { ...ov, unreadNotificationsCount: 0 } : ov));
+      onNotify('Лента уведомлений очищена');
+      onDataChanged?.();
+    } catch (err) {
+      onNotify(err instanceof ApiError ? err.message : 'Не удалось очистить ленту уведомлений');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const openBugCount = bugReports.filter((r) => r.status === 'OPEN').length;
   const resolvedBugCount = bugReports.length - openBugCount;
   const filteredReports = filterBugReports(bugReports, reportFilter, reportQuery);
+  const unreadNotifCount = notifications.filter((n) => !n.read).length;
 
   return (
     <div className="space-y-4">
@@ -607,13 +783,26 @@ export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps
             </button>
             <button
               type="button"
+              className={`lbt-btn text-xs min-h-[32px] py-1 px-3 ${subTab === 'notifications' ? 'sel' : ''}`}
+              onClick={() => setSubTab('notifications')}
+            >
+              <NeonIcon name="bell" color={unreadNotifCount > 0 ? 'amber' : 'cyan'} size={14} />
+              <span>Уведомления</span>
+              {unreadNotifCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#f59e0b]/20 text-[#fde68a] tabular-nums">
+                  {unreadNotifCount}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
               className={`lbt-btn text-xs min-h-[32px] py-1 px-3 ${subTab === 'database' ? 'sel' : ''}`}
               onClick={() => setSubTab('database')}
             >
               <NeonIcon name="database" color="purple" size={14} />
               База данных и ТО
             </button>
-            <button type="button" className="lbt-btn text-xs min-h-[32px] py-1 px-2.5" onClick={loadAll}>
+            <button type="button" className="lbt-btn text-xs min-h-[32px] py-1 px-2.5" aria-label="Обновить данные администратора" onClick={loadAll}>
               <NeonIcon name="refresh" color="cyan" size={14} />
             </button>
           </div>
@@ -1150,6 +1339,21 @@ export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps
         </div>
       )}
 
+      {/* Вкладка ленты уведомлений */}
+      {subTab === 'notifications' && (
+        <AdminNotificationsPanel
+          notifications={notifications}
+          unreadCount={unreadNotifCount}
+          loading={loading}
+          busy={busy}
+          onMarkRead={handleMarkNotificationRead}
+          onMarkAllRead={handleMarkAllNotificationsRead}
+          onDelete={handleDeleteNotification}
+          onClearAll={handleClearNotifications}
+          onRefresh={loadAll}
+        />
+      )}
+
       {/* Вкладка БД и обслуживания */}
       {subTab === 'database' && (
         <div className="space-y-4">
@@ -1165,7 +1369,7 @@ export function AdminTab({ previewMode, onNotify, onDataChanged }: AdminTabProps
                   {overview?.maintenanceMode ? 'Режим обслуживания активен' : 'Портал и боты работают штатно'}
                 </div>
                 <div className="text-xs text-[#8b94a8]">
-                  Во время ТО доступ к курсам и тестированию сохраняется только у администраторов.
+                  После запуска бэкенда режим ТО всегда включается по умолчанию для безопасности — отключайте его вручную после проверки. Во время ТО доступ к курсам сохраняется только у администраторов.
                 </div>
               </div>
               <button

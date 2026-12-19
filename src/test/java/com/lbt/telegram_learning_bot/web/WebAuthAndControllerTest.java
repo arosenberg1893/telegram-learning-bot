@@ -63,6 +63,7 @@ class WebAuthAndControllerTest {
     @Mock private ZipCourseImportService zipCourseImportService;
     @Mock private ImageStorageService imageStorageService;
     @Mock private BackupService backupService;
+    @Mock private ServerLogService serverLogService;
     @Mock private UserProgressCleanupService cleanupService;
     @Mock private UserProgressRepository userProgressRepository;
     @Mock private AnswerOptionRepository answerOptionRepository;
@@ -231,7 +232,7 @@ class WebAuthAndControllerTest {
                 courseRepository, sectionRepository, topicRepository, questionRepository,
                 blockImageRepository, questionImageRepository, courseImportService,
                 zipCourseImportService, imageStorageService, backupService,
-                maintenanceModeService, objectMapper
+                maintenanceModeService, serverLogService, objectMapper
         );
         MockMvc mvc = MockMvcBuilders.standaloneSetup(adminController)
                 .setControllerAdvice(new WebExceptionHandler())

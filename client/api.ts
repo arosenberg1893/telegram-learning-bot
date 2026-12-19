@@ -1,5 +1,6 @@
 import type {
   AdminCourseNode,
+  AdminNotificationsResponse,
   AdminOverview,
   AnswerSubmitResponse,
   AuthSession,
@@ -319,6 +320,25 @@ export const api = {
     }),
   adminDeleteBugReport: (reportId: number) =>
     request<{ deleted: boolean; id: number }>(`/api/admin/bug-reports/${reportId}`, {
+      method: 'DELETE',
+    }),
+
+  adminGetNotifications: () =>
+    request<AdminNotificationsResponse>('/api/admin/notifications'),
+  adminMarkNotificationRead: (id: number) =>
+    request<{ success: boolean; id: number }>(`/api/admin/notifications/${id}/read`, {
+      method: 'POST',
+    }),
+  adminMarkAllNotificationsRead: () =>
+    request<{ success: boolean }>('/api/admin/notifications/read-all', {
+      method: 'POST',
+    }),
+  adminDeleteNotification: (id: number) =>
+    request<{ deleted: boolean; id: number }>(`/api/admin/notifications/${id}`, {
+      method: 'DELETE',
+    }),
+  adminClearNotifications: () =>
+    request<{ cleared: boolean }>('/api/admin/notifications/clear', {
       method: 'DELETE',
     }),
 };

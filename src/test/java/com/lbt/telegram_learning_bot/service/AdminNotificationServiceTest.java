@@ -19,8 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -228,5 +227,22 @@ class AdminNotificationServiceTest {
                 .contains("Плановая архивация логов сервера завершена")
                 .contains("log\\_2026-12-18\\_12-00-00.txt")
                 .contains("Яндекс.Диск: ✅ выгружен");
+    }
+
+    @Test
+    @DisplayName("records events in feedService and notifies maintenance toggles")
+    void recordsInFeedServiceAndSendsMaintenanceAlerts() {
+        AdminNotificationFeedService feedService = mock(AdminNotificationFeedService.class);
+        service.setFeedService(feedService);
+        when(adminUserRepository.findAll()).thenReturn(List.of());
+
+        service.notifyMaintenanceChanged(true);
+
+        verify(feedService).recordEvent(eq("MAINTENANCE"), eq("warning"), contains("Режим обслуживания (ТО) ВКЛЮЧЁН"), any());
+        verify(telegramMessageSender).sendText(eq(1001L), contains("Режим обслуживания"));
+        verify(vkMessageSender).sendText(eq(2002L), contains("Режим обслуживания"));
+
+        service.notifyMaintenanceChanged(false);
+        verify(feedService).recordEvent(eq("MAINTENANCE"), eq("info"), contains("Режим обслуживания (ТО) ВЫКЛЮЧЕН"), any());
     }
 }

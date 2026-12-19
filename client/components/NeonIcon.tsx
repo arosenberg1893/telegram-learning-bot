@@ -62,7 +62,8 @@ export type NeonIconName =
   | 'chevron-up'
   | 'rocket'
   | 'award'
-  | 'bug';
+  | 'bug'
+  | 'bell';
 
 const PATHS: Record<NeonIconName, React.ReactNode> = {
   mail: (
@@ -329,6 +330,12 @@ const PATHS: Record<NeonIconName, React.ReactNode> = {
       <path d="M20.97 5c0 2.1-1.6 3.8-3.5 4" />
       <path d="M22 13h-4" />
       <path d="M17.2 17c2.1.1 3.8 1.9 3.8 4" />
+    </>
+  ),
+  bell: (
+    <>
+      <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+      <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
     </>
   ),
 };

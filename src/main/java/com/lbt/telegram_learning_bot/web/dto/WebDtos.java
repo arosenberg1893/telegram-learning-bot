@@ -331,8 +331,21 @@ public final class WebDtos {
             long questionsCount,
             long pendingImagesCount,
             boolean maintenanceMode,
-            int backupsCount
-    ) {}
+            int backupsCount,
+            long unreadNotificationsCount
+    ) {
+        public AdminOverviewDto(
+                long coursesCount,
+                long sectionsCount,
+                long topicsCount,
+                long questionsCount,
+                long pendingImagesCount,
+                boolean maintenanceMode,
+                int backupsCount
+        ) {
+            this(coursesCount, sectionsCount, topicsCount, questionsCount, pendingImagesCount, maintenanceMode, backupsCount, 0L);
+        }
+    }
 
     public record PendingImageDto(
             String entityType,

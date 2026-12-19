@@ -1,5 +1,6 @@
 import type {
   AdminCourseNode,
+  AdminNotificationItem,
   AdminOverview,
   BackupEntry,
   BugReportItem,
@@ -812,8 +813,9 @@ export const PREVIEW_ADMIN_OVERVIEW: AdminOverview = {
   topicsCount: 4,
   questionsCount: 13,
   pendingImagesCount: 0,
-  maintenanceMode: false,
+  maintenanceMode: true,
   backupsCount: 2,
+  unreadNotificationsCount: 3,
 };
 
 export const PREVIEW_ADMIN_COURSES: AdminCourseNode[] = [
@@ -907,4 +909,100 @@ export const PREVIEW_BUG_REPORTS: BugReportItem[] = [
     resolvedAt: '2026-12-16T17:10:00Z',
   },
 ];
+
+export const PREVIEW_ADMIN_NOTIFICATIONS: AdminNotificationItem[] = [
+  {
+    id: 1,
+    type: 'STARTUP',
+    severity: 'success',
+    title: '🟢 Сервер Learn-By-Tests (LBT) успешно запущен',
+    message: '• Время запуска: 18.12.2026 12:28:44 МСК\n• Telegram-бот: активен\n• Бот ВКонтакте: активен\n• Режим авторизации: боевой (Telegram / VK)\n• Режим ТО: ВКЛЮЧЁН по умолчанию при запуске',
+    lines: [
+      '• Время запуска: 18.12.2026 12:28:44 МСК',
+      '• Telegram-бот: активен (@lbt_poligon_bot)',
+      '• Бот ВКонтакте: активен (vk.com/club237154625)',
+      '• Режим авторизации: боевой (Telegram / VK)',
+      '• Режим ТО: ВКЛЮЧЁН по умолчанию при запуске (отключите в админ-панели при готовности)',
+      '• Портал: https://lbt.example.com',
+    ],
+    read: false,
+    createdAt: new Date(Date.now() - 1000 * 60 * 12).toISOString(),
+  },
+  {
+    id: 2,
+    type: 'MAINTENANCE',
+    severity: 'warning',
+    title: '🔧 Режим обслуживания (ТО) ВКЛЮЧЁН',
+    message: '• Статус: Доступ для обычных пользователей закрыт\n• Включён по умолчанию при старте сервера для безопасности',
+    lines: [
+      '• Статус: Доступ для обычных пользователей закрыт',
+      '• Причина: Активирован по умолчанию при запуске сервера для безопасной проверки администратором',
+      '• Отключите режим ТО в подвкладке «База данных и ТО», когда портал готов принимать учеников',
+    ],
+    read: false,
+    createdAt: new Date(Date.now() - 1000 * 60 * 12).toISOString(),
+  },
+  {
+    id: 3,
+    type: 'BACKUP',
+    severity: 'success',
+    title: '💾 Плановое резервное копирование БД завершено',
+    message: '• Файл: backup_2026-12-18_12-00-00.dump\n• Яндекс.Диск: ✅ выгружен\n• Google Drive: ✅ выгружен',
+    lines: [
+      '• Файл: backup_2026-12-18_12-00-00.dump',
+      '• Яндекс.Диск: ✅ выгружен (Приложения/LBT/backups)',
+      '• Google Drive: ✅ выгружен (LBT_Backups)',
+      '• Локальная копия сохранена в ./backups',
+    ],
+    read: false,
+    createdAt: new Date(Date.now() - 1000 * 60 * 45).toISOString(),
+  },
+  {
+    id: 4,
+    type: 'LOG_ARCHIVE',
+    severity: 'info',
+    title: '📋 Плановая архивация логов сервера завершена',
+    message: '• Файл: log_2026-12-18_12-15-00.txt\n• Яндекс.Диск: ✅ выгружен\n• Google Drive: ✅ выгружен',
+    lines: [
+      '• Файл: log_2026-12-18_12-15-00.txt',
+      '• Яндекс.Диск: ✅ выгружен (server_logs)',
+      '• Google Drive: ✅ выгружен (server_logs)',
+      '• Ротация: сохранено 48 последних часовых срезов',
+    ],
+    read: true,
+    createdAt: new Date(Date.now() - 1000 * 60 * 90).toISOString(),
+  },
+  {
+    id: 5,
+    type: 'BUG_REPORT',
+    severity: 'warning',
+    title: '🐞 Получен новый багрепорт #901',
+    message: 'Раздел: Математический анализ › 1. Теория пределов\nВопрос: #5002\nОтправитель: Веб-ученик (демо)\nОписание: В пояснении стоит уточнить предел в пространстве ℝ.',
+    lines: [
+      'Раздел: Математический анализ › 1. Теория пределов › 1.1 Предел последовательности',
+      'Вопрос #5002',
+      'Отправитель: Веб-ученик (демо)',
+      'Описание: В пояснении стоит уточнить, что речь идёт о конечном пределе в пространстве ℝ.',
+    ],
+    read: true,
+    createdAt: new Date(Date.now() - 1000 * 60 * 180).toISOString(),
+  },
+  {
+    id: 6,
+    type: 'HOURLY_DIGEST',
+    severity: 'info',
+    title: '📊 Сводка активности за последний час',
+    message: '• Авторизовано через TG: 14\n• Авторизовано через VK: 9\n• Пройдено вопросов: 182\n• Завершено тестов: 6',
+    lines: [
+      '• Авторизовано через Telegram-бот: 14 пользователей',
+      '• Авторизовано через бот ВКонтакте: 9 пользователей',
+      '• Всего пройдено вопросов пользователями: 182',
+      '• Завершено итоговых тестов: 6',
+      '• В курсах: Математический анализ',
+    ],
+    read: true,
+    createdAt: new Date(Date.now() - 1000 * 60 * 240).toISOString(),
+  },
+];
+
 
