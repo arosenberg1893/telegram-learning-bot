@@ -52,7 +52,7 @@ export function BookmarksModal({
       aria-label="Личный конспект"
     >
       <div
-        className="lbt-card max-w-2xl w-full max-h-[88vh] flex flex-col p-0 overflow-hidden shadow-2xl border-[#f59e0b]/40"
+        className="lbt-card max-w-2xl w-full max-h-[90vh] flex flex-col !p-0 overflow-hidden shadow-2xl border-[#f59e0b]/40"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between p-4 border-b border-[#2a3040] bg-[#141822]">

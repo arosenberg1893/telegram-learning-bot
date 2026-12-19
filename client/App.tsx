@@ -67,6 +67,8 @@ export default function App() {
   const [focusMode, setFocusMode] = useState<boolean>(() => loadStoredFocusMode());
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [, setSidebarTick] = useState(0);
+  const tabsRef = useRef<HTMLElement | null>(null);
+  const [tabsScroll, setTabsScroll] = useState({ left: false, right: false });
 
   const notify = useCallback((msg: string, tone?: ToastTone) => {
     setToast(resolveToastPresentation(msg, tone));
@@ -94,6 +96,30 @@ export default function App() {
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
+
+  const updateTabsScrollIndicators = useCallback(() => {
+    const el = tabsRef.current;
+    if (!el) return;
+    const left = el.scrollLeft > 4;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+    setTabsScroll((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
+  }, []);
+
+  useEffect(() => {
+    if (!session) return;
+    const el = tabsRef.current;
+    if (!el) return;
+    const activeBtn = el.querySelector<HTMLButtonElement>('.tab.active');
+    if (activeBtn) {
+      activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+    const raf = requestAnimationFrame(updateTabsScrollIndicators);
+    window.addEventListener('resize', updateTabsScrollIndicators, { passive: true });
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', updateTabsScrollIndicators);
+    };
+  }, [activeTab, session, updateTabsScrollIndicators]);
 
   useEffect(() => {
     let cancelled = false;
@@ -323,40 +349,58 @@ export default function App() {
     setResumeTrigger({ ...target, nonce: Date.now() });
   }, [resumeInfo, getEffectiveResumePosition]);
 
-  const tabs: { id: TabId; label: string; icon: React.ComponentProps<typeof NeonIcon>['name']; color: React.ComponentProps<typeof NeonIcon>['color'] }[] = [
-    { id: 'courses', label: 'Курсы', icon: 'book', color: 'cyan' },
-    { id: 'mistakes', label: 'Мои ошибки', icon: 'alert', color: 'orange' },
-    { id: 'stats', label: 'Статистика', icon: 'bar-chart', color: 'purple' },
-    { id: 'settings', label: 'Настройки', icon: 'settings', color: 'cyan' },
+  const tabs: {
+    id: TabId;
+    label: string;
+    mobileLabel: string;
+    icon: React.ComponentProps<typeof NeonIcon>['name'];
+    color: React.ComponentProps<typeof NeonIcon>['color'];
+  }[] = [
+    { id: 'courses', label: 'Курсы', mobileLabel: 'Курсы', icon: 'book', color: 'cyan' },
+    { id: 'mistakes', label: 'Мои ошибки', mobileLabel: 'Ошибки', icon: 'alert', color: 'orange' },
+    { id: 'stats', label: 'Статистика', mobileLabel: 'Статистика', icon: 'bar-chart', color: 'purple' },
+    { id: 'settings', label: 'Настройки', mobileLabel: 'Настройки', icon: 'settings', color: 'cyan' },
     ...(session?.admin
       ? [
-          { id: 'admin' as const, label: 'Админ: Курсы & БД', icon: 'crown' as const, color: 'amber' as const },
-          { id: 'runner' as const, label: 'Запуск / .env', icon: 'terminal' as const, color: 'green' as const },
+          {
+            id: 'admin' as const,
+            label: 'Админ: Курсы & БД',
+            mobileLabel: 'Админка',
+            icon: 'crown' as const,
+            color: 'amber' as const,
+          },
+          {
+            id: 'runner' as const,
+            label: 'Запуск / .env',
+            mobileLabel: 'Запуск',
+            icon: 'terminal' as const,
+            color: 'green' as const,
+          },
         ]
       : []),
   ];
 
   return (
     <div className="app-shell">
-      <header className="flex flex-wrap items-center justify-between gap-3 mb-4 px-1">
-        <div className="flex items-center gap-3">
+      <header className="flex items-center justify-between gap-2 sm:gap-3 mb-3 sm:mb-4 px-0.5 sm:px-1">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
           <div
-            className="w-10 h-10 rounded-xl flex items-center justify-center border border-[#2a3040]"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center border border-[#2a3040] shrink-0"
             style={{ background: 'linear-gradient(180deg, var(--card3) 0%, var(--card2) 100%)' }}
           >
-            <NeonIcon name="bot" color="cyan" size={22} />
+            <NeonIcon name="bot" color="cyan" size={20} />
           </div>
-          <div>
-            <h1 className="hero-title m-0 leading-tight">Learn-By-Tests</h1>
+          <div className="min-w-0">
+            <h1 className="hero-title m-0 leading-tight truncate">Learn-By-Tests</h1>
             {(!backendOnline || previewMode || session?.admin) && (
-              <div className="text-xs text-[#8b94a8] flex items-center gap-2">
+              <div className="text-[11px] sm:text-xs text-[#8b94a8] flex items-center gap-1.5 min-w-0">
                 <NeonDot color={backendOnline ? 'green' : 'amber'} />
-                <span>
+                <span className="truncate">
                   {previewMode
-                    ? 'Интерактивный предпросмотр (без Spring Boot)'
+                    ? 'Демо-предпросмотр'
                     : !backendOnline
-                      ? 'Сервер Spring Boot не найден на порту 8080'
-                      : 'Подключено к Spring Boot + PostgreSQL'}
+                      ? 'Spring Boot 8080 оффлайн'
+                      : 'Подключено к серверу'}
                 </span>
               </div>
             )}
@@ -366,7 +410,7 @@ export default function App() {
         {session && (() => {
           const streak = loadUserStreak(session.userId);
           return (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               <div className="text-xs text-[#8b94a8] hidden sm:flex items-center gap-1.5 mr-1">
                 <NeonIcon name={session.admin ? 'crown' : 'user'} color={session.admin ? 'amber' : 'cyan'} size={14} />
                 <span className="text-[#e8ecf3] font-semibold">{session.name}</span>
@@ -415,26 +459,45 @@ export default function App() {
         />
       ) : (
         <>
-          <nav className="tabs" aria-label="Навигация по порталу">
-            {tabs.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                className={`tab ${activeTab === tab.id ? 'active' : ''}`}
-                onClick={() => selectTab(tab.id)}
-              >
-                <NeonIcon name={tab.icon} color={tab.color} size={15} />
-                <span>{tab.label}</span>
-              </button>
-            ))}
-          </nav>
+          <div className="tabs-shell">
+            {tabsScroll.left && (
+              <div className="tabs-fade-left" aria-hidden="true">
+                <NeonIcon name="chevron-left" color="cyan" size={14} />
+              </div>
+            )}
+            <nav
+              ref={tabsRef}
+              className="tabs"
+              aria-label="Навигация по порталу"
+              onScroll={updateTabsScrollIndicators}
+            >
+              {tabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className={`tab ${activeTab === tab.id ? 'active' : ''}`}
+                  onClick={() => selectTab(tab.id)}
+                  aria-label={tab.label}
+                >
+                  <NeonIcon name={tab.icon} color={tab.color} size={15} />
+                  <span className="sm:hidden">{tab.mobileLabel}</span>
+                  <span className="hidden sm:inline">{tab.label}</span>
+                </button>
+              ))}
+            </nav>
+            {tabsScroll.right && (
+              <div className="tabs-fade-right" aria-hidden="true">
+                <NeonIcon name="chevron-right" color="cyan" size={14} />
+              </div>
+            )}
+          </div>
 
           {((resumeInfo?.available && resumeInfo.topicId) || (stats && stats.mistakeCount > 0)) && (
-            <div className="min-[921px]:hidden flex flex-wrap items-center gap-2 mb-3">
+            <div className="min-[921px]:hidden flex items-center gap-2 mb-3">
               {resumeInfo?.available && resumeInfo.topicId && (
                 <button
                   type="button"
-                  className="lbt-btn primary text-xs flex-1 min-w-[160px]"
+                  className="lbt-btn primary text-xs flex-1 min-w-0 px-3"
                   onClick={handleResumeLearning}
                 >
                   <NeonIcon name="play" color="cyan" size={14} />
@@ -444,7 +507,7 @@ export default function App() {
               {stats && stats.mistakeCount > 0 && (
                 <button
                   type="button"
-                  className="lbt-btn text-xs shrink-0"
+                  className="lbt-btn text-xs shrink-0 px-3"
                   onClick={() => selectTab('mistakes')}
                 >
                   <NeonIcon name="alert" color="orange" size={14} />

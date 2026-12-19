@@ -90,7 +90,7 @@ sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE telegram_learning_bot
         </p>
 
         <div className="svc-card space-y-2">
-          <div className="flex items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-semibold text-[#e8ecf3]">1. Разовая настройка PostgreSQL</span>
             <button type="button" className="lbt-btn text-xs min-h-[30px] py-1 px-2.5" onClick={() => copyText(sqlSetup, 'SQL команды')}>
               Копировать SQL
@@ -131,7 +131,7 @@ sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE telegram_learning_bot
               <div className="text-[11px] font-semibold text-[#4fc3f7] uppercase tracking-wider">
                 Авторизация и Режим тестирования
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label className="block text-[#8b94a8] mb-1">TESTING_MODE</label>
                   <select
@@ -152,7 +152,7 @@ sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE telegram_learning_bot
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label className="block text-[#8b94a8] mb-1">ADMIN_VK_ID (числовой VK ID)</label>
                   <input
@@ -172,7 +172,7 @@ sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE telegram_learning_bot
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label className="block text-[#8b94a8] mb-1">TELEGRAM_BOT_TOKEN</label>
                   <input
@@ -261,7 +261,7 @@ sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE telegram_learning_bot
                   onChange={(e) => setEnvConfig({ ...envConfig, dbUrl: e.target.value })}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label className="block text-[#8b94a8] mb-1">DB_USERNAME</label>
                   <input
@@ -280,7 +280,7 @@ sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE telegram_learning_bot
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label className="block text-[#8b94a8] mb-1">SERVER_PORT</label>
                   <input

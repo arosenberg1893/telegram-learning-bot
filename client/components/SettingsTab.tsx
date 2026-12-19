@@ -263,14 +263,14 @@ export function SettingsTab({
           </div>
         )}
 
-        <form onSubmit={handleClaimBotCode} className="flex gap-2 pt-1">
+        <form onSubmit={handleClaimBotCode} className="flex flex-col sm:flex-row gap-2 pt-1">
           <input
-            className="lbt-input font-mono uppercase"
+            className="lbt-input font-mono uppercase sm:flex-1 min-w-0"
             placeholder="Код из Telegram/ВК (/link)"
             value={claimCode}
             onChange={(e) => setClaimCode(e.target.value)}
           />
-          <button type="submit" className="lbt-btn primary text-xs" disabled={!claimCode.trim()}>
+          <button type="submit" className="lbt-btn primary text-xs w-full sm:w-auto shrink-0" disabled={!claimCode.trim()}>
             Привязать
           </button>
         </form>
@@ -290,11 +290,11 @@ export function SettingsTab({
             Сбросить мой прогресс
           </button>
         ) : (
-          <div className="flex gap-2">
-            <button type="button" className="lbt-btn warn text-xs" onClick={handleReset}>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="lbt-btn warn text-xs flex-1 sm:flex-none" onClick={handleReset}>
               Подтвердить удаление
             </button>
-            <button type="button" className="lbt-btn text-xs" onClick={() => setConfirmReset(false)}>
+            <button type="button" className="lbt-btn text-xs flex-1 sm:flex-none" onClick={() => setConfirmReset(false)}>
               Отмена
             </button>
           </div>

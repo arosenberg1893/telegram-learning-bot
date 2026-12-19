@@ -149,7 +149,7 @@ export function MistakesTab({
               </p>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <div className="px-2.5 py-1 rounded-md bg-[#0d0f14]/80 border border-[#2a3040] text-xs tabular-nums">
               <span className="text-[#8b94a8]">Закреплено: </span>
               <span className="font-bold text-[#22c55e]">{scheduledCardsCount}</span>
@@ -157,7 +157,7 @@ export function MistakesTab({
             <button
               type="button"
               disabled={dueCards.length === 0}
-              className={`lbt-btn text-xs ${dueCards.length > 0 ? 'primary' : 'opacity-55'}`}
+              className={`lbt-btn text-xs flex-1 sm:flex-none ${dueCards.length > 0 ? 'primary' : 'opacity-55'}`}
               onClick={() =>
                 startPractice(
                   dueCards.map((c) => c.question),
@@ -167,8 +167,8 @@ export function MistakesTab({
             >
               <NeonIcon name="zap" color="cyan" size={14} />
               {dueCards.length > 0
-                ? `Повторить на сегодня (${dueCards.length})`
-                : 'На сегодня всё повторено'}
+                ? `Повторить (${dueCards.length})`
+                : 'На сегодня всё'}
             </button>
           </div>
         </div>
@@ -248,12 +248,13 @@ export function MistakesTab({
                     const srs = srsMap[q.id];
                     const srsStatus = formatSrsIntervalLabel(srs);
                     return (
-                      <div key={q.id} className="metric-row items-start">
-                        <NeonIcon name="x-circle" color="red" size={16} className="mt-0.5 shrink-0" />
-                        <div className="flex-1 min-w-0 space-y-1">
-                          <div className="text-sm font-medium text-[#e8ecf3]">
-                            <RichContent text={q.text} />
-                          </div>
+                      <div key={q.id} className="metric-row stack-mobile items-start">
+                        <div className="flex items-start gap-2.5 flex-1 min-w-0">
+                          <NeonIcon name="x-circle" color="red" size={16} className="mt-0.5 shrink-0" />
+                          <div className="flex-1 min-w-0 space-y-1">
+                            <div className="text-sm font-medium text-[#e8ecf3] break-words">
+                              <RichContent text={q.text} />
+                            </div>
                           <div className="flex flex-wrap items-center gap-2 text-xs text-[#8b94a8]">
                             <span>{q.blockTitle}</span>
                             <span>·</span>
@@ -272,7 +273,8 @@ export function MistakesTab({
                             )}
                           </div>
                         </div>
-                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto shrink-0">
                           <button
                             type="button"
                             className="lbt-btn text-xs min-h-[32px] py-1 px-2"

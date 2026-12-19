@@ -106,30 +106,32 @@ export function SkillTreeView({
           return (
             <div key={secNode.section.id} className="relative">
               <div className={`rounded-xl border p-3.5 transition-colors space-y-3 ${secStyle.border} ${secStyle.bg}`}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                   <button
                     type="button"
-                    className="flex items-center gap-2 text-left min-w-0 flex-1 group cursor-pointer"
+                    className="flex items-start sm:items-center gap-2 text-left min-w-0 w-full sm:w-auto sm:flex-1 group cursor-pointer"
                     onClick={() => onOpenSection(secNode.section.id)}
                   >
-                    <span className="w-6 h-6 rounded-md bg-[#0d0f14] border border-[#2a3040] flex items-center justify-center text-[11px] font-bold text-[#e8ecf3] tabular-nums shrink-0">
+                    <span className="w-6 h-6 rounded-md bg-[#0d0f14] border border-[#2a3040] flex items-center justify-center text-[11px] font-bold text-[#e8ecf3] tabular-nums shrink-0 mt-0.5 sm:mt-0">
                       {sIdx + 1}
                     </span>
-                    <NeonIcon
-                      name={secNode.unlocked ? 'layers' : 'lock'}
-                      color={secNode.unlocked ? 'purple' : 'muted'}
-                      size={16}
-                    />
-                    <span className="text-sm font-bold text-[#e8ecf3] group-hover:text-[#4fc3f7] transition-colors truncate">
+                    <span className="mt-1 sm:mt-0 shrink-0">
+                      <NeonIcon
+                        name={secNode.unlocked ? 'layers' : 'lock'}
+                        color={secNode.unlocked ? 'purple' : 'muted'}
+                        size={16}
+                      />
+                    </span>
+                    <span className="text-sm font-bold text-[#e8ecf3] group-hover:text-[#4fc3f7] transition-colors break-words leading-snug">
                       {secNode.section.title}
                     </span>
                   </button>
 
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <span className={`text-[11px] font-semibold ${secStyle.badge}`}>{secStyle.label}</span>
+                  <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 w-full sm:w-auto shrink-0">
+                    <span className={`text-[11px] font-semibold whitespace-nowrap ${secStyle.badge}`}>{secStyle.label}</span>
                     <button
                       type="button"
-                      className={`lbt-btn text-[11px] min-h-[28px] py-1 px-2.5 ${
+                      className={`lbt-btn text-[11px] min-h-[30px] sm:min-h-[28px] py-1 px-2.5 whitespace-nowrap ${
                         secNode.sectionTestUnlocked ? 'primary' : 'opacity-60'
                       }`}
                       onClick={() => onStartSectionTest(secNode.section.id, `Тест раздела: ${secNode.section.title}`)}
@@ -168,7 +170,7 @@ export function SkillTreeView({
                             type="button"
                             onClick={() => onOpenTopic(tNode.topic.id)}
                             title={tNode.prerequisiteLabel || `${tNode.topic.title} (${tStyle.label})`}
-                            className={`text-left rounded-lg border px-3 py-2 min-w-[180px] flex-1 max-w-[280px] transition-all cursor-pointer space-y-1.5 ${tStyle.border} ${tStyle.bg}`}
+                            className={`text-left rounded-lg border px-3 py-2 w-full sm:w-auto sm:min-w-[180px] sm:flex-1 sm:max-w-[280px] transition-all cursor-pointer space-y-1.5 ${tStyle.border} ${tStyle.bg}`}
                           >
                             <div className="flex items-center justify-between gap-1.5">
                               <span className="text-[10px] font-mono uppercase tracking-wider text-[#8b94a8] tabular-nums">

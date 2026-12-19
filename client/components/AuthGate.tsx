@@ -175,12 +175,12 @@ export function AuthGate({
 
         {showDevBox && (
           <div className="p-3.5 rounded-xl border border-dashed border-[#f59e0b]/60 bg-[#f59e0b]/8 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
               <span className="text-xs font-bold uppercase tracking-wider text-[#fbbf24] flex items-center gap-1.5">
                 <NeonIcon name="zap" color="amber" size={14} />
                 Тестовый вход (dev-режим)
               </span>
-              <span className="text-[10px] text-[#8b94a8] whitespace-nowrap shrink-0">1 клик без пароля</span>
+              <span className="text-[11px] text-[#8b94a8] whitespace-nowrap shrink-0">1 клик без пароля</span>
             </div>
 
             {testingPasswordRequired && (
@@ -269,8 +269,9 @@ export function AuthGate({
                 </div>
               )}
               <input
-                className="lbt-input font-mono uppercase tracking-widest text-center text-sm"
-                placeholder="Код из Telegram (например: X7K2M9)"
+                className="lbt-input font-mono uppercase tracking-widest text-center text-sm placeholder:normal-case placeholder:tracking-normal placeholder:font-sans"
+                placeholder="Например: X7K2M9"
+                aria-label="Код входа из Telegram"
                 maxLength={10}
                 value={botCode}
                 onChange={(e) => setBotCode(e.target.value)}
@@ -300,12 +301,12 @@ export function AuthGate({
                 нажмите <strong className="text-[#e8ecf3]">«Получить код для входа»</strong>) и введите 6-значный код:
               </p>
               <input
-                className="lbt-input font-mono uppercase tracking-widest text-center text-sm"
-                placeholder="Код из ВКонтакте (например: X7K2M9)"
+                className="lbt-input font-mono uppercase tracking-widest text-center text-sm placeholder:normal-case placeholder:tracking-normal placeholder:font-sans"
+                placeholder="Например: X7K2M9"
+                aria-label="Код входа из ВКонтакте"
                 maxLength={10}
                 value={botCode}
                 onChange={(e) => setBotCode(e.target.value)}
-                autoFocus
               />
               <button
                 type="submit"

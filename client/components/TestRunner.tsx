@@ -462,18 +462,18 @@ export function TestRunner({
               </div>
             </div>
           )}
-          <div className="grid grid-cols-3 gap-2.5 my-4">
+          <div className="grid grid-cols-3 gap-2 sm:gap-2.5 my-4">
             <div className="metric-box">
-              <div className="text-xl font-bold text-[#22c55e] tabular-nums">{correctCount}</div>
-              <div className="text-xs text-[#8b94a8] mt-1">Правильных</div>
+              <div className="text-lg sm:text-xl font-bold text-[#22c55e] tabular-nums">{correctCount}</div>
+              <div className="text-[11px] sm:text-xs text-[#8b94a8] mt-1">Правильных</div>
             </div>
             <div className="metric-box">
-              <div className="text-xl font-bold text-[#ef4444] tabular-nums">{wrongCount}</div>
-              <div className="text-xs text-[#8b94a8] mt-1">Ошибок</div>
+              <div className="text-lg sm:text-xl font-bold text-[#ef4444] tabular-nums">{wrongCount}</div>
+              <div className="text-[11px] sm:text-xs text-[#8b94a8] mt-1">Ошибок</div>
             </div>
             <div className="metric-box">
-              <div className="text-xl font-bold text-[#4fc3f7] tabular-nums">{pct}%</div>
-              <div className="text-xs text-[#8b94a8] mt-1">Результат</div>
+              <div className="text-lg sm:text-xl font-bold text-[#4fc3f7] tabular-nums">{pct}%</div>
+              <div className="text-[11px] sm:text-xs text-[#8b94a8] mt-1">Результат</div>
             </div>
           </div>
           {!passed && !failedEarly && total > 0 && (
@@ -584,13 +584,13 @@ export function TestRunner({
             <div className="space-y-2.5">
               {wrongAttempts.map((item, i) => (
                 <div key={`${item.question.id}-${i}`} className="svc-card space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="text-sm font-semibold text-[#e8ecf3] leading-relaxed flex-1">
+                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-1.5 sm:gap-2">
+                    <div className="text-sm font-semibold text-[#e8ecf3] leading-relaxed flex-1 min-w-0 break-words">
                       <RichContent text={item.question.text} />
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center justify-between sm:justify-end gap-1.5 shrink-0">
                       {item.question.topicTitle && (
-                        <span className="text-[11px] text-[#8b94a8]">{item.question.topicTitle}</span>
+                        <span className="text-[11px] text-[#8b94a8] truncate max-w-[220px]">{item.question.topicTitle}</span>
                       )}
                       <button
                         type="button"
@@ -643,9 +643,9 @@ export function TestRunner({
 
   return (
     <div className="lbt-card">
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-[#2a3040]">
-        <div>
-          <div className="text-xs text-[#8b94a8] uppercase tracking-wider font-semibold">
+      <div className="flex flex-wrap items-start justify-between gap-2 pb-3 mb-4 border-b border-[#2a3040]">
+        <div className="min-w-0 flex-1">
+          <div className="text-xs text-[#8b94a8] uppercase tracking-wider font-semibold break-words">
             {practiceOnly
               ? `Отработка ошибок · ${title}`
               : failedEarly

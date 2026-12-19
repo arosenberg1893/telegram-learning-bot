@@ -119,8 +119,8 @@ export function StatsTab({ previewMode, onOpenCourse, onNotify }: StatsTabProps)
                       onOpenCourse ? 'cursor-pointer hover:border-[#4fc3f7]/60 transition-colors' : ''
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
                         <NeonDot
                           color={statusEmojiToDotColor(row.status)}
                           title={statusEmojiLabel(row.status)}
@@ -136,7 +136,7 @@ export function StatsTab({ previewMode, onOpenCourse, onNotify }: StatsTabProps)
                           </span>
                         )}
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center justify-between sm:justify-end gap-1.5 shrink-0">
                         <span className="text-xs font-mono text-[#4fc3f7] tabular-nums">
                           {row.percent}% ({row.answered}/{row.total})
                         </span>

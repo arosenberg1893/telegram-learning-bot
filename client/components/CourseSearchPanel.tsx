@@ -63,7 +63,7 @@ export function CourseSearchPanel({
       <div className="relative">
         <input
           className="lbt-input pr-8 text-xs"
-          placeholder="Найти формулу, определение, блок теории или вопрос внутри курса..."
+          placeholder="Поиск по теории и вопросам..."
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />

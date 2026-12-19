@@ -63,25 +63,54 @@
 }
 
 /* === STICKY GLASS TABS === */
-.tabs {
-  display: flex;
-  gap: 4px;
-  margin-bottom: 14px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding: 4px;
-  background: rgba(21, 25, 34, 0.85);
-  border-radius: var(--r);
-  border: 1px solid var(--border);
+.tabs-shell {
   position: sticky;
   top: 8px;
   z-index: 30;
+  margin-bottom: 14px;
+  border-radius: var(--r);
+  border: 1px solid var(--border);
+  background: rgba(21, 25, 34, 0.88);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+}
+.tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 4px;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
 }
 .tabs::-webkit-scrollbar {
   display: none;
+}
+.tabs-fade-left,
+.tabs-fade-right {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 34px;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  z-index: 2;
+  transition: opacity 0.18s ease;
+}
+.tabs-fade-left {
+  left: 0;
+  justify-content: flex-start;
+  padding-left: 5px;
+  background: linear-gradient(90deg, rgba(16, 20, 28, 0.99) 52%, rgba(16, 20, 28, 0) 100%);
+}
+.tabs-fade-right {
+  right: 0;
+  justify-content: flex-end;
+  padding-right: 5px;
+  background: linear-gradient(270deg, rgba(16, 20, 28, 0.99) 52%, rgba(16, 20, 28, 0) 100%);
 }
 
 .tab {
@@ -673,5 +702,72 @@ input[type="range"].lbt-range::-webkit-slider-thumb {
 @media (max-width: 920px) {
   .lbt-btn.focus-toggle-btn {
     display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  body {
+    padding: 10px 10px 76px;
+  }
+
+  .hero-title {
+    font-size: 19px;
+  }
+
+  .tabs-shell {
+    top: 6px;
+    margin-bottom: 10px;
+  }
+
+  .tab {
+    padding: 8px 11px;
+    font-size: 12px;
+    gap: 5px;
+  }
+
+  .lbt-card {
+    padding: 13px;
+    margin-bottom: 10px;
+  }
+
+  .metric-row {
+    padding: 10px 11px;
+    gap: 10px;
+  }
+
+  .metric-row.stack-mobile {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .lbt-input,
+  .lbt-select,
+  .lbt-textarea {
+    font-size: 15px;
+    padding: 9px 11px;
+  }
+
+  .modal-bg {
+    padding: 10px;
+  }
+
+  .modal {
+    padding: 14px;
+    max-height: 92vh;
+  }
+
+  .scroll-top-btn {
+    width: 36px;
+    height: 36px;
+    right: 12px;
+    bottom: 14px;
+    opacity: 0.92;
+  }
+
+  .toast {
+    bottom: 16px;
+    padding: 9px 14px;
+    font-size: 12.5px;
   }
 }

@@ -754,56 +754,66 @@ export function AdminTab({ previewMode, onNotify, onDataChanged, onMaintenanceCh
     <div className="space-y-4">
       {/* Сводка */}
       <div className="lbt-card">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <span className="lbt-card-title mb-0">
-            <NeonIcon name="crown" color="amber" size={15} />
-            Панель администратора
-          </span>
-          <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-col gap-2.5 mb-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="lbt-card-title mb-0 whitespace-nowrap">
+              <NeonIcon name="crown" color="amber" size={15} />
+              Панель администратора
+            </span>
             <button
               type="button"
-              className={`lbt-btn text-xs min-h-[32px] py-1 px-3 ${subTab === 'courses' ? 'sel' : ''}`}
+              className="lbt-btn text-xs min-h-[32px] py-1 px-2.5 shrink-0"
+              aria-label="Обновить данные администратора"
+              onClick={loadAll}
+            >
+              <NeonIcon name="refresh" color="cyan" size={14} />
+              <span className="hidden sm:inline">Обновить</span>
+            </button>
+          </div>
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 w-full">
+            <button
+              type="button"
+              className={`lbt-btn text-xs min-h-[34px] sm:min-h-[32px] py-1 px-2.5 sm:px-3 whitespace-nowrap ${subTab === 'courses' ? 'sel' : ''}`}
               onClick={() => setSubTab('courses')}
             >
               <NeonIcon name="book" color="cyan" size={14} />
-              Курсы и контент
+              <span className="truncate">Курсы</span>
+              <span className="hidden sm:inline"> и контент</span>
             </button>
             <button
               type="button"
-              className={`lbt-btn text-xs min-h-[32px] py-1 px-3 ${subTab === 'reports' ? 'sel' : ''}`}
+              className={`lbt-btn text-xs min-h-[34px] sm:min-h-[32px] py-1 px-2.5 sm:px-3 whitespace-nowrap ${subTab === 'reports' ? 'sel' : ''}`}
               onClick={() => setSubTab('reports')}
             >
               <NeonIcon name="bug" color={openBugCount > 0 ? 'amber' : 'muted'} size={14} />
-              <span>Багрепорты</span>
+              <span className="truncate">Багрепорты</span>
               {openBugCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#f59e0b]/20 text-[#fde68a] tabular-nums">
+                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#f59e0b]/20 text-[#fde68a] tabular-nums shrink-0">
                   {openBugCount}
                 </span>
               )}
             </button>
             <button
               type="button"
-              className={`lbt-btn text-xs min-h-[32px] py-1 px-3 ${subTab === 'notifications' ? 'sel' : ''}`}
+              className={`lbt-btn text-xs min-h-[34px] sm:min-h-[32px] py-1 px-2.5 sm:px-3 whitespace-nowrap ${subTab === 'notifications' ? 'sel' : ''}`}
               onClick={() => setSubTab('notifications')}
             >
               <NeonIcon name="bell" color={unreadNotifCount > 0 ? 'amber' : 'cyan'} size={14} />
-              <span>Уведомления</span>
+              <span className="truncate">Уведомления</span>
               {unreadNotifCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#f59e0b]/20 text-[#fde68a] tabular-nums">
+                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#f59e0b]/20 text-[#fde68a] tabular-nums shrink-0">
                   {unreadNotifCount}
                 </span>
               )}
             </button>
             <button
               type="button"
-              className={`lbt-btn text-xs min-h-[32px] py-1 px-3 ${subTab === 'database' ? 'sel' : ''}`}
+              className={`lbt-btn text-xs min-h-[34px] sm:min-h-[32px] py-1 px-2.5 sm:px-3 whitespace-nowrap ${subTab === 'database' ? 'sel' : ''}`}
               onClick={() => setSubTab('database')}
             >
               <NeonIcon name="database" color="purple" size={14} />
-              База данных и ТО
-            </button>
-            <button type="button" className="lbt-btn text-xs min-h-[32px] py-1 px-2.5" aria-label="Обновить данные администратора" onClick={loadAll}>
-              <NeonIcon name="refresh" color="cyan" size={14} />
+              <span className="sm:hidden truncate">БД и ТО</span>
+              <span className="hidden sm:inline">База данных и ТО</span>
             </button>
           </div>
         </div>
@@ -871,7 +881,7 @@ export function AdminTab({ previewMode, onNotify, onDataChanged, onMaintenanceCh
               </span>
               <button
                 type="button"
-                className={`lbt-btn text-xs ${importOpen ? 'sel' : 'primary'}`}
+                className={`lbt-btn text-xs w-full sm:w-auto ${importOpen ? 'sel' : 'primary'}`}
                 onClick={() => setImportOpen(!importOpen)}
               >
                 <NeonIcon name={importOpen ? 'x' : 'plus'} color="cyan" size={14} />
@@ -957,30 +967,36 @@ export function AdminTab({ previewMode, onNotify, onDataChanged, onMaintenanceCh
                 const isOpen = Boolean(expandedCourses[course.id]);
                 return (
                   <div key={course.id} className="svc-card space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
                       <button
                         type="button"
-                        className="flex items-center gap-2.5 text-left min-w-0 flex-1"
+                        className="flex items-start sm:items-center gap-2.5 text-left min-w-0 flex-1 w-full"
                         onClick={() => toggleCourse(course.id)}
                       >
-                        <NeonIcon
-                          name={isOpen ? 'chevron-down' : 'chevron-right'}
-                          color="cyan"
-                          size={16}
-                        />
-                        <NeonDot
-                          color={course.pendingImages > 0 ? 'amber' : 'green'}
-                          title={
-                            course.pendingImages > 0
-                              ? `Ожидают загрузки фото: ${course.pendingImages}`
-                              : 'Все изображения загружены'
-                          }
-                        />
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-semibold text-[#e8ecf3] truncate">{course.title}</span>
+                        <span className="mt-0.5 sm:mt-0 shrink-0">
+                          <NeonIcon
+                            name={isOpen ? 'chevron-down' : 'chevron-right'}
+                            color="cyan"
+                            size={16}
+                          />
+                        </span>
+                        <span className="mt-1.5 sm:mt-0 shrink-0">
+                          <NeonDot
+                            color={course.pendingImages > 0 ? 'amber' : 'green'}
+                            title={
+                              course.pendingImages > 0
+                                ? `Ожидают загрузки фото: ${course.pendingImages}`
+                                : 'Все изображения загружены'
+                            }
+                          />
+                        </span>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="text-sm font-semibold text-[#e8ecf3] break-words leading-snug">
+                            {course.title}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span
-                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border ${
+                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border whitespace-nowrap ${
                                 course.strictMode !== false
                                   ? 'border-[#4fc3f7]/35 bg-[#4fc3f7]/10 text-[#4fc3f7]'
                                   : 'border-[#353d52] bg-[#232937]/60 text-[#8b94a8]'
@@ -993,22 +1009,22 @@ export function AdminTab({ previewMode, onNotify, onDataChanged, onMaintenanceCh
                               />
                               {course.strictMode !== false ? 'Строгий режим' : 'Свободный'}
                             </span>
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border border-[#a78bfa]/35 bg-[#a78bfa]/10 text-[#c4b5fd] tabular-nums">
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border border-[#a78bfa]/35 bg-[#a78bfa]/10 text-[#c4b5fd] tabular-nums whitespace-nowrap">
                               <NeonIcon name="layers" color="purple" size={10} />
                               {clampTestQuestionsPerBlock(course.testQuestionsPerBlock)} вопр./блок
                             </span>
-                          </div>
-                          <div className="text-xs text-[#8b94a8] truncate">
-                            {course.sections.length} разд.
-                            {course.pendingImages > 0 ? ` · Ожидают фото: ${course.pendingImages}` : ''}
+                            <span className="text-[11px] text-[#8b94a8] whitespace-nowrap">
+                              {course.sections.length} разд.
+                              {course.pendingImages > 0 ? ` · Ожидают фото: ${course.pendingImages}` : ''}
+                            </span>
                           </div>
                         </div>
                       </button>
 
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="flex items-center gap-1.5 sm:shrink-0">
                         <button
                           type="button"
-                          className="lbt-btn text-xs min-h-[32px] py-1 px-2.5"
+                          className="lbt-btn text-xs min-h-[34px] sm:min-h-[32px] py-1 px-2.5 flex-1 sm:flex-initial"
                           title="Загрузить недостающие изображения"
                           onClick={() => openPendingImages(course.id, course.title)}
                         >
@@ -1061,7 +1077,7 @@ export function AdminTab({ previewMode, onNotify, onDataChanged, onMaintenanceCh
                             >
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div className="min-w-0 flex-1">
-                                  <div className="text-xs font-semibold text-[#e8ecf3] truncate">{sec.title}</div>
+                                  <div className="text-xs font-semibold text-[#e8ecf3] break-words sm:truncate">{sec.title}</div>
                                   <div className="text-[11px] text-[#8b94a8]">{sec.topics.length} тем</div>
                                 </div>
                                 <div className="flex flex-wrap gap-1.5">
@@ -1209,7 +1225,7 @@ export function AdminTab({ previewMode, onNotify, onDataChanged, onMaintenanceCh
             <input
               type="text"
               className="lbt-input text-xs"
-              placeholder="Поиск по тексту вопроса, описанию ошибки, автору или курсу..."
+              placeholder="Поиск по вопросу, автору, курсу..."
               value={reportQuery}
               onChange={(e) => setReportQuery(e.target.value)}
             />
@@ -1298,7 +1314,7 @@ export function AdminTab({ previewMode, onNotify, onDataChanged, onMaintenanceCh
                       <input
                         type="text"
                         className="lbt-input text-xs flex-1"
-                        placeholder="Комментарий администратора (необязательно)..."
+                        placeholder="Комментарий (необязательно)..."
                         maxLength={1000}
                         value={draftComment}
                         onChange={(e) =>
@@ -1362,20 +1378,22 @@ export function AdminTab({ previewMode, onNotify, onDataChanged, onMaintenanceCh
               <NeonIcon name="wrench" color="amber" size={15} />
               Режим технического обслуживания
             </span>
-            <div className="metric-row">
-              <NeonDot color={overview?.maintenanceMode ? 'amber' : 'green'} />
-              <div className="flex-1">
-                <div className="text-sm font-semibold text-[#e8ecf3]">
-                  {overview?.maintenanceMode ? 'Режим обслуживания активен' : 'Портал и боты работают штатно'}
-                </div>
-                <div className="text-xs text-[#8b94a8]">
-                  После запуска бэкенда режим ТО всегда включается по умолчанию для безопасности — отключайте его вручную после проверки. Во время ТО доступ к курсам сохраняется только у администраторов.
+            <div className="metric-row stack-mobile">
+              <div className="flex items-start gap-2.5 flex-1 min-w-0">
+                <NeonDot color={overview?.maintenanceMode ? 'amber' : 'green'} />
+                <div className="flex-1 min-w-0 space-y-0.5">
+                  <div className="text-sm font-semibold text-[#e8ecf3] leading-snug">
+                    {overview?.maintenanceMode ? 'Режим обслуживания активен' : 'Портал и боты работают штатно'}
+                  </div>
+                  <div className="text-xs text-[#8b94a8] leading-relaxed">
+                    После запуска бэкенда режим ТО всегда включается по умолчанию для безопасности — отключайте его вручную после проверки. Во время ТО доступ к курсам сохраняется только у администраторов.
+                  </div>
                 </div>
               </div>
               <button
                 type="button"
                 disabled={busy}
-                className={`lbt-btn text-xs ${overview?.maintenanceMode ? 'on' : 'warn'}`}
+                className={`lbt-btn text-xs w-full sm:w-auto shrink-0 ${overview?.maintenanceMode ? 'on' : 'warn'}`}
                 onClick={handleToggleMaintenance}
               >
                 <NeonIcon name={overview?.maintenanceMode ? 'unlock' : 'lock'} color="cyan" size={14} />
@@ -1393,7 +1411,7 @@ export function AdminTab({ previewMode, onNotify, onDataChanged, onMaintenanceCh
               <button
                 type="button"
                 disabled={busy}
-                className="lbt-btn primary text-xs"
+                className="lbt-btn primary text-xs w-full sm:w-auto"
                 onClick={handleCreateBackup}
               >
                 <NeonIcon name="plus" color="cyan" size={14} />
@@ -1406,17 +1424,17 @@ export function AdminTab({ previewMode, onNotify, onDataChanged, onMaintenanceCh
                 <NeonIcon name="upload" color="amber" size={14} />
                 Восстановление из локального файла .dump
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                 <input
                   type="file"
                   accept=".dump,.sql,.backup"
-                  className="text-xs text-[#8b94a8] flex-1 min-w-[200px] file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-[#353d52] file:bg-[#232937] file:text-[#e8ecf3] file:text-xs"
+                  className="text-xs text-[#8b94a8] w-full sm:flex-1 min-w-0 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-[#353d52] file:bg-[#232937] file:text-[#e8ecf3] file:text-xs"
                   onChange={(e) => setRestoreFile(e.target.files?.[0] ?? null)}
                 />
                 <button
                   type="button"
                   disabled={busy || !restoreFile}
-                  className="lbt-btn warn text-xs"
+                  className="lbt-btn warn text-xs w-full sm:w-auto shrink-0"
                   onClick={handleRestoreUpload}
                 >
                   <NeonIcon name="refresh" color="red" size={14} />
@@ -1432,18 +1450,22 @@ export function AdminTab({ previewMode, onNotify, onDataChanged, onMaintenanceCh
             ) : (
               <div className="space-y-2">
                 {backups.map((bk) => (
-                  <div key={bk.fileName} className="metric-row">
-                    <NeonIcon name="archive" color="purple" size={17} />
-                    <div className="flex-1 min-w-0">
-                      <div className="text-xs font-mono font-semibold text-[#e8ecf3] truncate">{bk.fileName}</div>
-                      <div className="text-[11px] text-[#8b94a8] tabular-nums">
-                        {formatIsoDate(bk.timestamp)} · {formatBytes(bk.sizeBytes)}
+                  <div key={bk.fileName} className="metric-row stack-mobile">
+                    <div className="flex items-start gap-2.5 flex-1 min-w-0">
+                      <NeonIcon name="archive" color="purple" size={17} className="mt-0.5 shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <div className="text-xs font-mono font-semibold text-[#e8ecf3] break-all sm:truncate">
+                          {bk.fileName}
+                        </div>
+                        <div className="text-[11px] text-[#8b94a8] tabular-nums mt-0.5">
+                          {formatIsoDate(bk.timestamp)} · {formatBytes(bk.sizeBytes)}
+                        </div>
                       </div>
                     </div>
-                    <div className="flex gap-1.5 shrink-0">
+                    <div className="grid grid-cols-2 sm:flex gap-1.5 w-full sm:w-auto shrink-0">
                       <button
                         type="button"
-                        className="lbt-btn text-xs min-h-[32px] py-1 px-2.5"
+                        className="lbt-btn text-xs min-h-[34px] sm:min-h-[32px] py-1 px-2.5"
                         onClick={() => {
                           if (previewMode) {
                             onNotify('Скачивание .dump доступно при работе с Spring Boot сервером');
@@ -1459,7 +1481,7 @@ export function AdminTab({ previewMode, onNotify, onDataChanged, onMaintenanceCh
                       </button>
                       <button
                         type="button"
-                        className="lbt-btn warn text-xs min-h-[32px] py-1 px-2.5"
+                        className="lbt-btn warn text-xs min-h-[34px] sm:min-h-[32px] py-1 px-2.5"
                         onClick={() => setModal({ kind: 'confirm-restore', fileName: bk.fileName })}
                       >
                         Восстановить
@@ -1472,8 +1494,8 @@ export function AdminTab({ previewMode, onNotify, onDataChanged, onMaintenanceCh
           </div>
 
           <div className="lbt-card space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3">
+              <div className="min-w-0 flex-1">
                 <span className="lbt-card-title mb-0">
                   <NeonIcon name="terminal" color="cyan" size={15} />
                   Архивация логов сервера (.txt)
@@ -1482,11 +1504,11 @@ export function AdminTab({ previewMode, onNotify, onDataChanged, onMaintenanceCh
                   Логи бэкенда автоматически выгружаются в облачные хранилища каждый час (папка <code className="text-[#4fc3f7]">server_logs</code>). Вы также можете запустить выгрузку вручную или скачать текущий лог.
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 w-full sm:w-auto shrink-0">
                 <button
                   type="button"
                   disabled={busy}
-                  className="lbt-btn text-xs min-h-[32px] py-1 px-3"
+                  className="lbt-btn text-xs min-h-[34px] sm:min-h-[32px] py-1 px-3"
                   onClick={handleDownloadLog}
                 >
                   <NeonIcon name="download" color="cyan" size={14} />
@@ -1495,7 +1517,7 @@ export function AdminTab({ previewMode, onNotify, onDataChanged, onMaintenanceCh
                 <button
                   type="button"
                   disabled={busy}
-                  className="lbt-btn primary text-xs min-h-[32px] py-1 px-3"
+                  className="lbt-btn primary text-xs min-h-[34px] sm:min-h-[32px] py-1 px-3"
                   onClick={handleUploadLogs}
                 >
                   <NeonIcon name="upload" color="green" size={14} />

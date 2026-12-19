@@ -1967,7 +1967,7 @@ export function CoursesTab({
                           {block.questions.map((bq, bqIdx) => {
                             const ans = blockAnswers[bq.id];
                             return (
-                              <div key={bq.id} className="metric-row items-start">
+                              <div key={bq.id} className="metric-row stack-mobile items-start">
                                 <NeonIcon
                                   name={ans ? (ans.res.correct ? 'check-circle' : 'x-circle') : 'check-circle'}
                                   color={ans ? (ans.res.correct ? 'green' : 'red') : 'cyan'}
@@ -2023,7 +2023,7 @@ export function CoursesTab({
                   ) : (
                     <div key={q.id} className="svc-card space-y-2.5">
                       <div className="flex items-start justify-between gap-2">
-                        <div className="text-sm font-semibold text-[#e8ecf3] leading-relaxed flex-1">
+                        <div className="text-sm font-semibold text-[#e8ecf3] leading-relaxed flex-1 min-w-0 break-words">
                           <RichContent text={q.text} />
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
@@ -2238,34 +2238,36 @@ export function CoursesTab({
               );
             })()}
 
-            <div className="flex items-center justify-between pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
               <button
                 type="button"
-                className="lbt-btn text-xs"
+                className="lbt-btn text-xs flex-1 sm:flex-none px-2.5 sm:px-3.5"
                 disabled={blockIdx === 0}
                 onClick={() => switchBlock(blockIdx - 1)}
               >
                 <NeonIcon name="chevron-left" color="cyan" size={14} />
-                Предыдущий блок
+                <span className="sm:hidden">Пред. блок</span>
+                <span className="hidden sm:inline">Предыдущий блок</span>
               </button>
               {!isLastBlock ? (
                 <button
                   type="button"
-                  className={`lbt-btn text-xs ${nextBlockUnlocked ? 'primary' : 'opacity-55'}`}
+                  className={`lbt-btn text-xs flex-1 sm:flex-none px-2.5 sm:px-3.5 ${nextBlockUnlocked ? 'primary' : 'opacity-55'}`}
                   onClick={() => switchBlock(blockIdx + 1)}
                 >
                   {!nextBlockUnlocked && <NeonIcon name="lock" color="muted" size={13} />}
-                  Следующий блок
+                  <span className="sm:hidden">След. блок</span>
+                  <span className="hidden sm:inline">Следующий блок</span>
                   {nextBlockUnlocked && <NeonIcon name="chevron-right" color="cyan" size={14} />}
                 </button>
               ) : (
                 <button
                   type="button"
-                  className="lbt-btn on text-xs"
+                  className="lbt-btn on text-xs flex-1 sm:flex-none px-2.5 sm:px-3.5"
                   onClick={startTopicTest}
                 >
                   <NeonIcon name="check-circle" color="green" size={14} />
-                  Пройти тест темы
+                  <span>Тест темы</span>
                 </button>
               )}
             </div>
@@ -2865,12 +2867,12 @@ export function CoursesTab({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
             <div className="min-w-0 flex-1 space-y-1">
               <div className="text-xs text-[#8b94a8] truncate">
                 {resumeInfo.courseTitle} · {resumeInfo.sectionTitle}
               </div>
-              <div className="text-base font-bold text-[#e8ecf3] truncate">{resumeInfo.topicTitle}</div>
+              <div className="text-base font-bold text-[#e8ecf3] leading-snug sm:truncate">{resumeInfo.topicTitle}</div>
               <div className="text-xs text-[#8b94a8] tabular-nums">
                 {resumeInfo.totalBlocks > 0
                   ? `Блок ${resumeInfo.blockIndex + 1} из ${resumeInfo.totalBlocks}`
@@ -2885,7 +2887,7 @@ export function CoursesTab({
 
             <button
               type="button"
-              className="lbt-btn primary text-xs shrink-0"
+              className="lbt-btn primary text-xs w-full sm:w-auto shrink-0"
               onClick={() =>
                 onResumeLearning
                   ? onResumeLearning()
@@ -2907,37 +2909,39 @@ export function CoursesTab({
       )}
 
       <div className="lbt-card">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
           <span className="lbt-card-title mb-0">
             <NeonIcon name="book" color="cyan" size={15} />
             Каталог курсов
           </span>
-        <div className="flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            className={`lbt-btn text-xs min-h-[32px] py-1 px-3 ${bookmarkedList.length > 0 ? 'text-[#fbbf24]' : ''}`}
-            onClick={() => setBookmarksModalOpen(true)}
-            title="Открыть личный конспект со всеми сохранёнными материалами и вопросами"
-          >
-            <NeonIcon name="star" color={bookmarkedList.length > 0 ? 'amber' : 'muted'} size={13} />
-            <span>Конспект ({bookmarkedList.length})</span>
-          </button>
-          <button
-            type="button"
-            className={`lbt-btn text-xs min-h-[32px] py-1 px-3 ${filter === 'all' ? 'sel' : ''}`}
-            onClick={() => setFilter('all')}
-          >
-            Все курсы
-          </button>
-          <button
-            type="button"
-            className={`lbt-btn text-xs min-h-[32px] py-1 px-3 ${filter === 'my' ? 'sel' : ''}`}
-            onClick={() => setFilter('my')}
-          >
-            Мои курсы
-          </button>
+          <div className="flex items-center gap-1.5 w-full sm:w-auto">
+            <button
+              type="button"
+              className={`lbt-btn text-xs min-h-[34px] sm:min-h-[32px] py-1 px-2 sm:px-3 flex-1 sm:flex-none ${bookmarkedList.length > 0 ? 'text-[#fbbf24]' : ''}`}
+              onClick={() => setBookmarksModalOpen(true)}
+              title="Открыть личный конспект со всеми сохранёнными материалами и вопросами"
+            >
+              <NeonIcon name="star" color={bookmarkedList.length > 0 ? 'amber' : 'muted'} size={13} />
+              <span className="truncate">Конспект ({bookmarkedList.length})</span>
+            </button>
+            <button
+              type="button"
+              className={`lbt-btn text-xs min-h-[34px] sm:min-h-[32px] py-1 px-2 sm:px-3 flex-1 sm:flex-none ${filter === 'all' ? 'sel' : ''}`}
+              onClick={() => setFilter('all')}
+            >
+              <span className="sm:hidden">Все</span>
+              <span className="hidden sm:inline">Все курсы</span>
+            </button>
+            <button
+              type="button"
+              className={`lbt-btn text-xs min-h-[34px] sm:min-h-[32px] py-1 px-2 sm:px-3 flex-1 sm:flex-none ${filter === 'my' ? 'sel' : ''}`}
+              onClick={() => setFilter('my')}
+            >
+              <span className="sm:hidden">Мои</span>
+              <span className="hidden sm:inline">Мои курсы</span>
+            </button>
+          </div>
         </div>
-      </div>
 
       <form
         className="flex gap-2 mb-3"
@@ -2946,10 +2950,10 @@ export function CoursesTab({
           loadList(filter, query);
         }}
       >
-        <div className="relative flex-1">
+        <div className="relative flex-1 min-w-0">
           <input
             className="lbt-input pr-8"
-            placeholder="Поиск курсов по названию или описанию..."
+            placeholder="Поиск курсов..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -2965,13 +2969,13 @@ export function CoursesTab({
             </button>
           )}
         </div>
-        <button type="submit" className="lbt-btn">
+        <button type="submit" className="lbt-btn px-3 shrink-0">
           <NeonIcon name="search" color="cyan" size={15} />
-          Найти
+          <span className="hidden sm:inline">Найти</span>
         </button>
       </form>
 
-      <div className="flex flex-wrap items-center gap-1.5 mb-3">
+      <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 mb-3">
         {(
           [
             { id: 'all', label: 'Все статусы' },
@@ -2983,7 +2987,7 @@ export function CoursesTab({
           <button
             key={st.id}
             type="button"
-            className={`lbt-btn text-[11px] min-h-[28px] py-1 px-2.5 ${statusFilter === st.id ? 'sel' : ''}`}
+            className={`lbt-btn text-[11px] min-h-[32px] sm:min-h-[28px] py-1 px-2.5 ${statusFilter === st.id ? 'sel' : ''}`}
             onClick={() => setStatusFilter(st.id)}
           >
             {'dot' in st && <NeonDot color={st.dot} />}
@@ -3036,23 +3040,19 @@ export function CoursesTab({
                     <span className="text-sm font-semibold text-[#e8ecf3] truncate">{c.title}</span>
                     {c.withDistinction && <DistinctionBadge />}
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#8b94a8] tabular-nums">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-[#8b94a8] tabular-nums">
                     <span>{c.sectionCount} разд. · {c.questionCount} вопр.</span>
-                    <span>·</span>
                     <span className="inline-flex items-center gap-1.5">
                       <NeonDot color={statusEmojiToDotColor(c.testStatus)} scope="test" emoji={c.testStatus} />
                       <span>Тест: {testStatusLabel(c.testStatus)}</span>
                     </span>
                     {c.strictMode !== false && (
-                      <>
-                        <span>·</span>
-                        <span className="inline-flex items-center gap-1 text-[#4fc3f7]/80">
-                          <NeonIcon name="lock" color="cyan" size={11} />
-                          <span>Строгий</span>
-                        </span>
-                      </>
+                      <span className="inline-flex items-center gap-1 text-[#4fc3f7]/80">
+                        <NeonIcon name="lock" color="cyan" size={11} />
+                        <span>Строгий</span>
+                      </span>
                     )}
-                    {c.lastAccessed ? <span>· {c.lastAccessed}</span> : null}
+                    {c.lastAccessed ? <span>{c.lastAccessed}</span> : null}
                   </div>
                   <ProgressBar answered={c.answeredCount ?? 0} total={c.questionCount ?? 0} compact />
                 </div>

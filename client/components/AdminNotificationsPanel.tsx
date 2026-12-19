@@ -94,15 +94,15 @@ export function AdminNotificationsPanel({
     <div className="lbt-card space-y-4">
       <div className="space-y-1.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="lbt-card-title mb-0">
+          <div className="lbt-card-title mb-0 flex-wrap gap-y-1.5 min-w-0">
             <NeonIcon name="bell" color={unreadCount > 0 ? 'amber' : 'cyan'} size={15} />
-            Лента уведомлений (зеркало Telegram / VK)
+            <span className="leading-snug">Лента уведомлений</span>
             {unreadCount > 0 && (
-              <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#f59e0b]/20 text-[#fde68a] tabular-nums">
+              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#f59e0b]/20 text-[#fde68a] tabular-nums whitespace-nowrap shrink-0">
                 {unreadCount} новых
               </span>
             )}
-          </span>
+          </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
             {unreadCount > 0 && (
@@ -191,8 +191,8 @@ export function AdminNotificationsPanel({
 
         <input
           type="search"
-          className="lbt-input w-full text-xs py-1.5 min-h-[34px]"
-          placeholder="Поиск по заголовку, тексту, ID багрепорта или имени файла..."
+          className="lbt-input w-full text-xs py-1.5 min-h-[36px]"
+          placeholder="Поиск по уведомлениям..."
           aria-label="Поиск по ленте уведомлений"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
